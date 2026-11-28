@@ -20,9 +20,16 @@ def regs(text: str) -> list[int]:
     return [int(word, 2) for word in text.split()]
 
 
+FC_READ_COILS = 1
+FC_READ_HOLDING = 3
+FC_READ_INPUT = 4
+FC_WRITE_REGISTERS = 16
+
+
 class _Response:
-    def __init__(self, registers=None, error=False):
-        self.registers = registers
+    def __init__(self, function_code, registers=None, error=False):
+        self.function_code = function_code
+        self.registers = registers if registers is not None else []
         self._error = error
 
     def isError(self):
@@ -47,13 +54,34 @@ class FakeModbusClient:
         self.writes: list[tuple[float, int, list[int]]] = []
         self.holding_reads: list[int] = []
         self.fail_writes = False
+        # Responses to hand out, in order, in place of the right answer
+        self.bad_responses: list[_Response] = []
+        self.requests = 0
+        self.closed = 0
 
     async def connect(self):
         self.connected = True
         return True
 
     def close(self):
-        pass
+        self.closed += 1
+        self.connected = False
+
+    def queue_error(self, function_code: int):
+        """Answer the next request with a modbus exception response."""
+        self.bad_responses.append(_Response(function_code | 0x80, error=True))
+
+    def queue_wrong_type(self):
+        """Answer the next request with a response to a different request."""
+        self.bad_responses.append(_Response(FC_READ_COILS))
+
+    def queue_short(self, function_code: int, registers: list[int]):
+        """Answer the next request with the wrong number of registers."""
+        self.bad_responses.append(_Response(function_code, registers))
+
+    def _bad_response(self):
+        self.requests += 1
+        return self.bad_responses.pop(0) if self.bad_responses else None
 
     def set_input(self, address: int, values: list[int]):
         for offset, value in enumerate(values):
@@ -64,18 +92,28 @@ class FakeModbusClient:
             self.holding[address + offset] = value
 
     async def read_input_registers(self, address, count, device_id):
-        return _Response([self.input.get(address + i, 0) for i in range(count)])
+        if bad := self._bad_response():
+            return bad
+        return _Response(
+            FC_READ_INPUT, [self.input.get(address + i, 0) for i in range(count)]
+        )
 
     async def read_holding_registers(self, address, count, device_id):
+        if bad := self._bad_response():
+            return bad
         self.holding_reads.append(address)
-        return _Response([self.holding.get(address + i, 0) for i in range(count)])
+        return _Response(
+            FC_READ_HOLDING, [self.holding.get(address + i, 0) for i in range(count)]
+        )
 
     async def write_registers(self, address, device_id, values):
         if self.fail_writes:
             raise OSError("simulated write failure")
+        if bad := self._bad_response():
+            return bad
         self.writes.append((time.perf_counter(), address, list(values)))
         self.set_holding(address, values)
-        return _Response()
+        return _Response(FC_WRITE_REGISTERS)
 
 
 @pytest.fixture
