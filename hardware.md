@@ -77,7 +77,7 @@ Once all units are configured, you must reset the system to initialize communica
 
 ### 3.A Modbus TCP -> Modbus RTU Gateway
 
-If your Gatreway provides "Modbus RTU" this is one equipment option:
+If your Gateway provides "Modbus RTU" this is one equipment option:
 
 To communicate with the DTA116A51 I have used a [Waveshare RS232/485 TO WIFI POE ETH (B)](https://www.waveshare.com/wiki/RS232/485_TO_WIFI_POE_ETH_(B)) interface which provides a Wifi or Ethernet Modbus TCP gateway to the DTA116A51's RS485 interface.
 
@@ -103,7 +103,7 @@ Daikin documentation states that
 As I have added the DTA116A51 to an existing installed system I wanted to avoid changing the system's wiring configuration. I found that I could piggyback attach the DTA116A51 to an existing indoor unit's F1F2 connection on the indoor F1F2 bus, branching it on a short cable, and the gateway and system have been performing reliably for a number of months.
 
 ### 3.B Modbus RTU -> Modbus RTU over TCP Gateway
-If your Gatreway provides "Modbus RTU over TCP" (encapsulated RTU) this is one equipment option.  
+If your Gateway provides "Modbus RTU over TCP" (encapsulated RTU) this is one equipment option.  
 
 ⇒ Moxa NPort 5150A. It echoes serial data over a TCP connection.
 
