@@ -125,3 +125,19 @@ Connect the Moxa device to your network (Ethernet) and to the DTA MODBUS port.
 3.  **Operation Mode:** Navigate to **Operation Mode** and configure as shown:
 
     ![Moxa Operation Settings](./images/Moxa-OperatingMode.png)
+
+⇒ [Waveshare RS485 TO ETH (B)](https://www.waveshare.com/wiki/RS485_TO_ETH_(B)), running firmware V1.523.
+
+**Hardware Setup:**
+The DTA116A51 is installed in the outdoor unit (RXYQ12BYM), as the instructions supplied with it specify. It's wired to the outdoor unit's F1/F2 terminals and powered from its X37A terminal. The Waveshare is connected to the DTA116A51's RS485 interface.
+
+**Software Configuration:**
+1.  **Serial Settings:** Match the DTA parameters: 9600 bps, 8 data bits, even parity, 1 stop bit, no flow control.
+
+2.  **Network Settings:** Home Assistant connects to the Waveshare, so it must act as a TCP server. This one listens on port `4196`.
+
+3.  **Advanced and Multi-Host Settings:** Set **Protocol** to `None`, so that the Waveshare passes the Modbus RTU data through unchanged, and **Enable Multi-host** to `No`:
+
+    ![Waveshare RS485 TO ETH (B) Settings](./images/Waveshare-RS485-TO-ETH-B.png)
+
+4.  **Home Assistant:** Choose **Modbus RTU over TCP** as the Modbus protocol when adding the integration.
