@@ -54,6 +54,10 @@ class FakeModbusClient:
         self.writes: list[tuple[float, int, list[int]]] = []
         self.holding_reads: list[int] = []
         self.fail_writes = False
+        # Fail writes once this many have succeeded
+        self.fail_writes_after: int | None = None
+        # Take writes but fail before answering, as when the reply is lost
+        self.lose_write_replies = False
         # Responses to hand out, in order, in place of the right answer
         self.bad_responses: list[_Response] = []
         self.requests = 0
@@ -107,12 +111,17 @@ class FakeModbusClient:
         )
 
     async def write_registers(self, address, device_id, values):
-        if self.fail_writes:
+        if self.fail_writes or (
+            self.fail_writes_after is not None
+            and len(self.writes) >= self.fail_writes_after
+        ):
             raise OSError("simulated write failure")
         if bad := self._bad_response():
             return bad
         self.writes.append((time.perf_counter(), address, list(values)))
         self.set_holding(address, values)
+        if self.lose_write_replies:
+            raise OSError("simulated lost reply")
         return _Response(FC_WRITE_REGISTERS)
 
 

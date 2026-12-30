@@ -1,7 +1,8 @@
 """Daikin DIII-NET Interface Gateway."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 import logging
 import time
 
@@ -327,6 +328,14 @@ class D3netUnit:
         self._status: UnitStatus = status
         self._holding: UnitHolding | None = None
         self._error: UnitError | None = None
+        # The status and holding objects as async_write_prepare() left them,
+        # with their contents, until the write is committed or aborted
+        self._write_undo: tuple | None = None
+        # Set when a write failed part way, so the gateway may or may not
+        # hold what we tried to write
+        self._holding_unsure = False
+        # One write to a unit at a time, from prepare to commit
+        self._write_lock = asyncio.Lock()
 
     @property
     def index(self) -> int:
@@ -409,38 +418,113 @@ class D3netUnit:
             self._holding = None
             _LOGGER.debug("Holding %02i sync failed: %s", self._index, ex)
 
+    @asynccontextmanager
+    async def async_write(self) -> AsyncIterator["D3netUnit"]:
+        """Prepare the unit, let the caller change its status, then commit.
+
+            async with unit.async_write():
+                unit.status.power = True
+
+        Writes to a unit take turns, and one that fails or is abandoned
+        leaves the unit's status as it was.
+        """
+        async with self._write_lock:
+            await self.async_write_prepare()
+            try:
+                yield self
+                await self.async_write_commit()
+            except BaseException:
+                self.write_abort()
+                raise
+
     async def async_write_prepare(self):
         """Prepare the holding registers for a write by reading them and making sure they match the current status."""
+        self._write_undo = None
         # Only reload holding if it's not dirty and older than CACHE_WRITE, otherwise assume we're authorative.
-        if self._holding is None or (
-            not self._holding.dirty
-            and not self._holding.readWithin(CACHE_WRITE)
-            and not self._holding.writeWithin(CACHE_WRITE)
+        # After a failed write we can't be: read what the gateway ended up with.
+        if (
+            self._holding is None
+            or self._holding_unsure
+            or (
+                not self._holding.dirty
+                and not self._holding.readWithin(CACHE_WRITE)
+                and not self._holding.writeWithin(CACHE_WRITE)
+            )
         ):
-            self._holding = await self._gateway.async_read(UnitHolding, self._index)
-            self._holding.sync(self._status, self.SYNC_PROPERTIES)
-            if self._holding.dirty:
-                # The holding registers are out of sync with status, so update them before making changes.
-                # This is the whole point of doing a Prepare.
-                _LOGGER.debug(
-                    "Holding %02i out of sync with status, performing sync write",
-                    self._index,
+            previous = self._holding
+            try:
+                self._holding = await self._gateway.async_read(
+                    UnitHolding, self._index
                 )
-                await self._gateway.async_write(self._holding, self._index)
+                if previous is not None:
+                    # Reading again doesn't end an earlier command's
+                    # read-after-write delay
+                    self._holding.keep_write_time(previous)
+                # A filter reset that was never cleared is cleared here
+                self._holding.filter_reset = False
+                self._holding.sync(self._status, self.SYNC_PROPERTIES)
+                if self._holding.dirty:
+                    # The holding registers are out of sync with status, so update them before making changes.
+                    # This is the whole point of doing a Prepare.
+                    _LOGGER.debug(
+                        "Holding %02i out of sync with status, performing sync write",
+                        self._index,
+                    )
+                    await self._gateway.async_write(self._holding, self._index)
+            except ConnectionError:
+                # Don't keep registers that were never written: the next
+                # poll or command reads them again.
+                self._holding = None
+                raise
+            self._holding_unsure = False
         else:
             _LOGGER.debug(
                 "Prepare %02i skipped on read-after-write delay",
                 self._index,
             )
+        self._write_undo = (
+            self._status,
+            self._status.snapshot(),
+            self._holding,
+            self._holding.snapshot(),
+        )
+
+    def write_abort(self):
+        """Undo the changes made since async_write_prepare().
+
+        The caller changes status before the commit writes it. If the write
+        then fails, those changes must not stay behind: Home Assistant would
+        show a state the unit never took, the next command would send them
+        along with its own, and holding registers left dirty would stop
+        async_sync_holding() from following the unit.
+
+        Status and holding are put back as they were, and an earlier command
+        keeps its read-after-write delay. The failed write may still have
+        reached the gateway, so the next prepare reads the holding registers
+        again. Does nothing once a write is committed.
+        """
+        undo, self._write_undo = self._write_undo, None
+        if undo is None:
+            return
+        status, status_snapshot, holding, holding_snapshot = undo
+        status.restore(status_snapshot)
+        holding.restore(holding_snapshot)
+        self._holding_unsure = True
+        _LOGGER.debug("Write %02i aborted, changes undone", self._index)
 
     async def async_write_commit(self):
         """Write any dirty holding registers."""
-        # Copy the updated status registers into the holding registers
-        self._holding.sync(self._status, self.SYNC_PROPERTIES)
-        # They'll only write if there was something made dirty
-        await self._gateway.async_write(self._holding, self._index)
-
-        # If we're resetting the filter, we need to clear the reset and write it again
-        if self._holding.filter_reset:
-            self._holding.filter_reset = False
+        try:
+            # Copy the updated status registers into the holding registers
+            self._holding.sync(self._status, self.SYNC_PROPERTIES)
+            # They'll only write if there was something made dirty
             await self._gateway.async_write(self._holding, self._index)
+
+            # If we're resetting the filter, we need to clear the reset and write it again
+            if self._holding.filter_reset:
+                self._holding.filter_reset = False
+                await self._gateway.async_write(self._holding, self._index)
+        except ConnectionError:
+            self.write_abort()
+            raise
+        self._write_undo = None

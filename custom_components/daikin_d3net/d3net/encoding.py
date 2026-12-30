@@ -95,6 +95,15 @@ class InputBase:
         """Encode a two's complement signed int into a position in a register."""
         self._encode_uint(start, length, value & ((1 << length) - 1))
 
+    def snapshot(self) -> tuple[list[int], bool]:
+        """Return the register contents, to put back later with restore()."""
+        return list(self._registers), self._dirty
+
+    def restore(self, snapshot: tuple[list[int], bool]):
+        """Put back register contents taken with snapshot()."""
+        registers, self._dirty = snapshot
+        self._registers = list(registers)
+
     def readWithin(self, seconds: float):
         """Whether the registers have been loaded from modbus withing X seconds."""
         return time.perf_counter() - self._timeRead < seconds
@@ -143,6 +152,10 @@ class HoldingBase(InputBase):
         if self._timeWrite is None:
             return False
         return time.perf_counter() - self._timeWrite < seconds
+
+    def keep_write_time(self, previous: "HoldingBase"):
+        """Carry over the time of the last write from the object this replaces."""
+        self._timeWrite = previous._timeWrite
 
     def written(self, timestamp: bool = True):
         """Update the object status to reflect that it has just been written.

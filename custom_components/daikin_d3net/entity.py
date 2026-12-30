@@ -24,15 +24,15 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
 
     @asynccontextmanager
     async def _async_write(self) -> AsyncIterator[D3netUnit]:
-        """Prepare the unit, let the caller change it, then commit the changes.
+        """Write to the unit, changing its status inside the block.
 
         A gateway failure is reported as a HomeAssistantError, so the service
-        call fails with a message instead of a traceback.
+        call fails with a message instead of a traceback. The state is only
+        written once the unit has taken the change.
         """
         try:
-            await self._unit.async_write_prepare()
-            yield self._unit
-            await self._unit.async_write_commit()
+            async with self._unit.async_write() as unit:
+                yield unit
         except ConnectionError as ex:
             raise HomeAssistantError(f"{self.name}: {ex}") from ex
         self.async_write_ha_state()
