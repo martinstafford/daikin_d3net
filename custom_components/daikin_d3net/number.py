@@ -5,13 +5,12 @@ import logging
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import D3netCoordinator
 from .d3net.gateway import D3netUnit
+from .entity import D3netEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,24 +26,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class D3netNumberBase(CoordinatorEntity, NumberEntity):
-    """Consolidation of number initialization."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize the sensor object."""
-        super().__init__(coordinator, context=unit)
-        self._unit = unit
-        self._coordinator = coordinator
-        self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
-        self._attr_device_name = self._attr_device_info["name"]
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
-        self.async_write_ha_state()
-
-
-class D3netNumberSetpoint(D3netNumberBase):
+class D3netNumberSetpoint(D3netEntity, NumberEntity):
     """Binary Sensor object for filter cleaning alter."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
@@ -67,7 +49,5 @@ class D3netNumberSetpoint(D3netNumberBase):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
-        await self._unit.async_write_prepare()
-        self._unit.status.temp_setpoint = value
-        await self._unit.async_write_commit()
-        self.async_write_ha_state()
+        async with self._async_write() as unit:
+            unit.status.temp_setpoint = value

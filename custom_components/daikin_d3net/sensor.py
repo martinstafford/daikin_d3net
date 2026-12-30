@@ -5,14 +5,13 @@ import logging
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import D3netCoordinator
 from .const import MODE_DAIKIN_HA, MODE_HA_TEXT, OPERATION_MODE_ICONS
 from .d3net.gateway import D3netUnit
+from .entity import D3netEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,24 +28,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class D3netSensorBase(CoordinatorEntity, SensorEntity):
-    """Consolidation of sensor initialization."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize the sensor object."""
-        super().__init__(coordinator, context=unit)
-        self._unit = unit
-        self._coordinator = coordinator
-        self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
-        self._attr_device_name = self._attr_device_info["name"]
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
-        self.async_write_ha_state()
-
-
-class D3netSensorTemperature(D3netSensorBase):
+class D3netSensorTemperature(D3netEntity, SensorEntity):
     """Sensor object for temperature data."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
@@ -64,7 +46,7 @@ class D3netSensorTemperature(D3netSensorBase):
         return self._unit.status.temp_current
 
 
-class D3netSensorState(D3netSensorBase):
+class D3netSensorState(D3netEntity, SensorEntity):
     """Sensor object for operating state data."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:

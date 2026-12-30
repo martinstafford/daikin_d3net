@@ -5,10 +5,8 @@ import logging
 from homeassistant.components.climate import FAN_OFF, FAN_ON
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import D3netCoordinator
 from .const import (
@@ -24,6 +22,7 @@ from .const import (
 )
 from .d3net.const import D3netFanDirection
 from .d3net.gateway import D3netUnit
+from .entity import D3netEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,24 +43,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class D3netSelectBase(CoordinatorEntity, SelectEntity):
-    """Consolidation of select initialization."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize the sensor object."""
-        super().__init__(coordinator, context=unit)
-        self._unit = unit
-        self._coordinator = coordinator
-        self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
-        self._attr_device_name = self._attr_device_info["name"]
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
-        self.async_write_ha_state()
-
-
-class D3netSelectMode(D3netSelectBase):
+class D3netSelectMode(D3netEntity, SelectEntity):
     """Mode Select entity."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
@@ -83,13 +65,11 @@ class D3netSelectMode(D3netSelectBase):
 
     async def async_select_option(self, option: str) -> None:
         """Change the selected Mode."""
-        await self._unit.async_write_prepare()
-        self._unit.status.operating_mode = MODE_HA_DAIKIN[MODE_TEXT_HA[option]]
-        await self._unit.async_write_commit()
-        self.async_write_ha_state()
+        async with self._async_write() as unit:
+            unit.status.operating_mode = MODE_HA_DAIKIN[MODE_TEXT_HA[option]]
 
 
-class D3netSelectFanSpeed(D3netSelectBase):
+class D3netSelectFanSpeed(D3netEntity, SelectEntity):
     """Fan Speed Select Entity."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
@@ -110,13 +90,11 @@ class D3netSelectFanSpeed(D3netSelectBase):
 
     async def async_select_option(self, option: str) -> None:
         """Change the Fan Speed."""
-        await self._unit.async_write_prepare()
-        self._unit.status.fan_speed = FANSPEED_HA_DAIKIN[option.lower()]
-        await self._unit.async_write_commit()
-        self.async_write_ha_state()
+        async with self._async_write() as unit:
+            unit.status.fan_speed = FANSPEED_HA_DAIKIN[option.lower()]
 
 
-class D3netSelectFanDirection(D3netSelectBase):
+class D3netSelectFanDirection(D3netEntity, SelectEntity):
     """Fan Direction Select Entity."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
@@ -138,7 +116,5 @@ class D3netSelectFanDirection(D3netSelectBase):
 
     async def async_select_option(self, option: str) -> None:
         """Change the Fan Direction."""
-        await self._unit.async_write_prepare()
-        self._unit.status.fan_direct = D3netFanDirection[option.capitalize()]
-        await self._unit.async_write_commit()
-        self.async_write_ha_state()
+        async with self._async_write() as unit:
+            unit.status.fan_direct = D3netFanDirection[option.capitalize()]
