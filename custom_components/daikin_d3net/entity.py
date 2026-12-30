@@ -20,6 +20,7 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
         """Initialize the entity for a unit."""
         super().__init__(coordinator, context=unit)
         self._unit = unit
+        self._unit_name: str = coordinator.device_name(unit)
         self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
 
     @asynccontextmanager

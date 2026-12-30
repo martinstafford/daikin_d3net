@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.climate import (
-    ATTR_HVAC_MODE,
     FAN_OFF,
     SWING_OFF,
     ClimateEntity,
     ClimateEntityFeature,
+    ClimateServiceArgument,
     HVACAction,
     HVACMode,
 )
@@ -82,7 +82,7 @@ class D3netClimate(D3netEntity, ClimateEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Daikin Modbus Climate Entity Initialization."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._attr_device_info["name"]
+        self._attr_name = self._unit_name
         self._attr_unique_id = self._attr_name
 
         self._attr_supported_features: ClimateEntityFeature = (
@@ -201,7 +201,7 @@ class D3netClimate(D3netEntity, ClimateEntity):
         """Set new target temperature, and the HVAC mode if one is given."""
         async with self._async_write() as unit:
             # climate.set_temperature passes hvac_mode through for the entity to apply
-            if (hvac_mode := kwargs.get(ATTR_HVAC_MODE)) is not None:
+            if (hvac_mode := kwargs.get(ClimateServiceArgument.HVAC_MODE)) is not None:
                 self._apply_hvac_mode(unit, hvac_mode)
             if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
                 unit.status.temp_setpoint = temperature

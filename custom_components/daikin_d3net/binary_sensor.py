@@ -36,7 +36,7 @@ class D3netBinarySensorFilter(D3netEntity, BinarySensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
-        self._attr_name = self._attr_device_info["name"] + " Filter Warning"
+        self._attr_name = self._unit_name + " Filter Warning"
         self._attr_unique_id = self._attr_name
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
 

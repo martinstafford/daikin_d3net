@@ -36,7 +36,7 @@ class D3netNumberSetpoint(D3netEntity, NumberEntity):
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
         self._attr_mode = NumberMode.BOX
         self._attr_icon = "mdi:thermometer-check"
-        self._attr_name = self._attr_device_info["name"] + " Setpoint"
+        self._attr_name = self._unit_name + " Setpoint"
         self._attr_unique_id = self._attr_name
         self._attr_native_min_value = 10
         self._attr_native_max_value = 30

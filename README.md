@@ -12,6 +12,8 @@ It currently supports communication over **Modbus TCP** and **Modbus RTU** over 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
 ## Installation
+Requires Home Assistant 2026.11.0 or later.
+
 Install with [HACS](https://hacs.xyz), currently as a custom repository by manually adding this repository or with the link below
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=martinstafford&repository=daikin_d3net&category=integration)

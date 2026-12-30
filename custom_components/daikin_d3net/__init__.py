@@ -127,9 +127,13 @@ class D3netCoordinator(DataUpdateCoordinator):
         """The Coordinator's Gateway."""
         return self._gateway
 
-    def device_info(self, unit: D3netUnit):
+    def device_name(self, unit: D3netUnit) -> str:
+        """Return the device name for a unit."""
+        return self.name + " " + unit.unit_id
+
+    def device_info(self, unit: D3netUnit) -> DeviceInfo:
         """Return a unit based device_info block."""
-        device_name = self.name + " " + unit.unit_id
+        device_name = self.device_name(unit)
         return DeviceInfo(
             manufacturer=MANUFACTURER,
             model=MODEL,

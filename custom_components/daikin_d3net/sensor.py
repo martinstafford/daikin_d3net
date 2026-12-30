@@ -36,7 +36,7 @@ class D3netSensorTemperature(D3netEntity, SensorEntity):
         super().__init__(coordinator, unit)
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-        self._attr_name = self._attr_device_info["name"] + " Temperature"
+        self._attr_name = self._unit_name + " Temperature"
         self._attr_unique_id = self._attr_name
         self._attr_suggested_display_precision = 1
 
@@ -55,7 +55,7 @@ class D3netSensorState(D3netEntity, SensorEntity):
         self._attr_device_class = SensorDeviceClass.ENUM
         self._attr_options = [MODE_HA_TEXT[name] for name in MODE_HA_TEXT]
         self._attr_options.append("Off")
-        self._attr_name = self._attr_device_info["name"] + " State"
+        self._attr_name = self._unit_name + " State"
         self._attr_unique_id = self._attr_name
 
     @property
