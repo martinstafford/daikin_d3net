@@ -40,6 +40,12 @@ CACHE_ERROR = 10
 UPDATE_TIMEOUT = 30
 # Seconds allowed for unit discovery, which reads two registers per connected unit.
 SETUP_TIMEOUT = 90
+# Minimum seconds between writes to the same unit's holding registers.
+# The DTA116A51 spec (CB13A033 p31) requires writes to the same register to be
+# at least 0.5 s apart. The interface only sends a command when a holding value
+# changes, and appears to sample the registers rather than react to each write,
+# so two writes closer together than this can be seen as no change at all.
+WRITE_INTERVAL = 1.0
 
 
 class D3netGateway:
@@ -235,6 +241,12 @@ class D3netGateway:
             "%s %02i %s", ("Write" if decode.dirty else "Skipped write"), index, decode
         )
         if decode.dirty:
+            # Space out writes to the same unit. Wait before taking the lock so
+            # writes to other units aren't held up.
+            wait = decode.writeDelay(WRITE_INTERVAL)
+            if wait > 0:
+                _LOGGER.debug("Write %02i waiting %.2f s", index, wait)
+                await asyncio.sleep(wait)
             async with self._lock:
                 await self._async_connect()
                 await self._throttle_start()
@@ -371,10 +383,12 @@ class D3netUnit:
     async def async_write_prepare(self):
         """Prepare the holding registers for a write by reading them and making sure they match the current status."""
         # Only reload holding if it's not dirty and older than CACHE_WRITE, otherwise assume we're authorative.
+        # Also keep it just after a sync write, as it holds the time the next write has to be spaced from.
         if self._holding is None or (
             not self._holding.dirty
             and not self._holding.readWithin(CACHE_WRITE)
             and not self._holding.writeWithin(CACHE_WRITE)
+            and not self._holding.writeDelay(WRITE_INTERVAL)
         ):
             self._holding = await self._gateway.async_read(UnitHolding, self._index)
             self._holding.sync(self._status, self.SYNC_PROPERTIES)
