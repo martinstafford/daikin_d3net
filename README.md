@@ -28,6 +28,20 @@ After rebooting Home Assistant, this integration can be configured through the i
 
 Communication details are based on the [Daikin Design Guide Modbus Interface DIII](https://www.daikin-ce.com/content/dam/document-library/Installer-reference-guide/ac/vrv/ekmbdxb/EKMBDXB_Design%20guide_4PEN642495-1A_English.pdf).
 
+## Development
+
+The code is in two layers:
+
+- `custom_components/daikin_d3net/d3net` talks to the Daikin adapter: registers, encoding, timing and retries. It doesn't depend on Home Assistant, so other Python programs can use it. Please keep Home Assistant imports out of it.
+- `custom_components/daikin_d3net` is the Home Assistant integration built on it: setup, configuration and entities.
+
+To run the tests, which don't need Home Assistant:
+
+```
+pip install -r requirements_test.txt
+pytest
+```
+
 ## Screens
 
 ![Integration](/images/integration.png)
