@@ -46,6 +46,10 @@ SETUP_TIMEOUT = 90
 # changes, and appears to sample the registers rather than react to each write,
 # so two writes closer together than this can be seen as no change at all.
 WRITE_INTERVAL = 1.0
+# Seconds to wait before repeating a read that was answered with the wrong
+# response. The DTA116A51 does this now and then, and answers the same read
+# properly when it is sent again.
+READ_RETRY_DELAY = 0.5
 
 
 class D3netGateway:
@@ -191,7 +195,9 @@ class D3netGateway:
             await self._async_connect()
             return await self._async_read(Decoder, index)
 
-    async def _async_read(self, Decoder: type[InputBase], index: int = 0) -> InputBase:
+    async def _async_read(
+        self, Decoder: type[InputBase], index: int = 0, retry: bool = True
+    ) -> InputBase:
         """Load registers and return a decode object. Must already hold a lock and connection."""
         await self._throttle_start()
         address = Decoder.ADDRESS + index * Decoder.COUNT
@@ -219,6 +225,19 @@ class D3netGateway:
             raise ConnectionError(
                 f"Daikin Modbus read of address {address} returned an error: {response}"
             )
+
+        if len(response.registers) != Decoder.COUNT:
+            # Not a response to a register read. Repeat the read once on a new connection.
+            self._discard_client()
+            if not retry:
+                raise ConnectionError(
+                    f"Daikin Modbus read of address {address} returned "
+                    f"{len(response.registers)} registers instead of {Decoder.COUNT}"
+                )
+            _LOGGER.debug("Read of address %s returned %s, reading again", address, response)
+            await asyncio.sleep(READ_RETRY_DELAY)
+            await self._async_connect()
+            return await self._async_read(Decoder, index, retry=False)
 
         decoder = Decoder(response.registers)
         _LOGGER.debug(

@@ -47,6 +47,9 @@ class FakeModbusClient:
         self.writes: list[tuple[float, int, list[int]]] = []
         self.holding_reads: list[int] = []
         self.fail_writes = False
+        # Number of reads to answer with a response that has no registers
+        self.empty_reads = 0
+        self.reads = 0
 
     async def connect(self):
         self.connected = True
@@ -63,10 +66,21 @@ class FakeModbusClient:
         for offset, value in enumerate(values):
             self.holding[address + offset] = value
 
+    def _empty_read(self):
+        self.reads += 1
+        if self.empty_reads:
+            self.empty_reads -= 1
+            return _Response([])
+        return None
+
     async def read_input_registers(self, address, count, device_id):
+        if empty := self._empty_read():
+            return empty
         return _Response([self.input.get(address + i, 0) for i in range(count)])
 
     async def read_holding_registers(self, address, count, device_id):
+        if empty := self._empty_read():
+            return empty
         self.holding_reads.append(address)
         return _Response([self.holding.get(address + i, 0) for i in range(count)])
 
