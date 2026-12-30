@@ -1,4 +1,4 @@
-"""A read answered with the wrong response is repeated once.
+"""A read answered with the wrong response is repeated, up to READ_RETRIES times.
 
 A DTA116A51 now and then answers a read of input registers with a response
 that pymodbus decodes as one to a read of coils, so it has no registers:
@@ -60,15 +60,32 @@ def test_read_answered_without_registers_is_repeated_on_a_new_connection(fake_cl
     assert clients.built == 2
 
 
-def test_read_that_is_wrong_twice_is_a_connection_error(fake_client):
+@pytest.mark.parametrize("retries", [0, 1, 3])
+def test_read_succeeds_on_the_last_retry(fake_client, monkeypatch, retries):
+    monkeypatch.setattr(gateway_module, "READ_RETRIES", retries)
+    gateway, clients = _gateway(fake_client)
+    fake_client.empty_reads = retries
+
+    status = asyncio.run(gateway.async_read(UnitStatus, 0))
+
+    assert status.power
+    assert fake_client.reads == retries + 1
+    assert clients.built == retries + 1
+
+
+@pytest.mark.parametrize("retries", [0, 1, 3])
+def test_read_that_is_always_wrong_is_a_connection_error(
+    fake_client, monkeypatch, retries
+):
+    monkeypatch.setattr(gateway_module, "READ_RETRIES", retries)
     gateway, _ = _gateway(fake_client)
-    fake_client.empty_reads = 2
+    fake_client.empty_reads = retries + 1
 
     # Not the decoder's ValueError, which the coordinator doesn't catch.
     with pytest.raises(ConnectionError):
         asyncio.run(gateway.async_read(UnitStatus, 0))
 
-    assert fake_client.reads == 2
+    assert fake_client.reads == retries + 1
 
 
 def test_good_read_is_not_repeated(fake_client):

@@ -46,9 +46,11 @@ SETUP_TIMEOUT = 90
 # changes, and appears to sample the registers rather than react to each write,
 # so two writes closer together than this can be seen as no change at all.
 WRITE_INTERVAL = 1.0
-# Seconds to wait before repeating a read that was answered with the wrong
-# response. The DTA116A51 does this now and then, and answers the same read
-# properly when it is sent again.
+# Times to repeat a read that was answered with the wrong response before giving
+# up. The DTA116A51 does this now and then, and answers the same read properly
+# when it is sent again. 0 disables repeats. Repeats count towards UPDATE_TIMEOUT.
+READ_RETRIES = 1
+# Seconds to wait before each repeat.
 READ_RETRY_DELAY = 0.5
 
 
@@ -192,52 +194,53 @@ class D3netGateway:
     async def async_read(self, Decoder: type[InputBase], index: int = 0) -> InputBase:
         """Load registers and return a decode object."""
         async with self._lock:
-            await self._async_connect()
             return await self._async_read(Decoder, index)
 
-    async def _async_read(
-        self, Decoder: type[InputBase], index: int = 0, retry: bool = True
-    ) -> InputBase:
-        """Load registers and return a decode object. Must already hold a lock and connection."""
-        await self._throttle_start()
+    async def _async_read(self, Decoder: type[InputBase], index: int = 0) -> InputBase:
+        """Load registers and return a decode object. Must already hold the lock."""
         address = Decoder.ADDRESS + index * Decoder.COUNT
-        try:
-            if Decoder.TYPE == D3netRegisterType.Holding:
-                response = await self._client.read_holding_registers(
-                    address=address,
-                    count=Decoder.COUNT,
-                    device_id=self._device_id,
-                )
-            else:
-                response = await self._client.read_input_registers(
-                    address=address,
-                    count=Decoder.COUNT,
-                    device_id=self._device_id,
-                )
-        except (ModbusException, OSError, asyncio.TimeoutError) as ex:
-            self._discard_client()
-            raise ConnectionError(
-                f"Daikin Modbus read of address {address} failed: {ex}"
-            ) from ex
+        for read_retries in range(READ_RETRIES, -1, -1):
+            await self._async_connect()
+            await self._throttle_start()
+            try:
+                if Decoder.TYPE == D3netRegisterType.Holding:
+                    response = await self._client.read_holding_registers(
+                        address=address,
+                        count=Decoder.COUNT,
+                        device_id=self._device_id,
+                    )
+                else:
+                    response = await self._client.read_input_registers(
+                        address=address,
+                        count=Decoder.COUNT,
+                        device_id=self._device_id,
+                    )
+            except (ModbusException, OSError, asyncio.TimeoutError) as ex:
+                self._discard_client()
+                raise ConnectionError(
+                    f"Daikin Modbus read of address {address} failed: {ex}"
+                ) from ex
 
-        if response.isError():
-            self._discard_client()
-            raise ConnectionError(
-                f"Daikin Modbus read of address {address} returned an error: {response}"
-            )
+            if response.isError():
+                self._discard_client()
+                raise ConnectionError(
+                    f"Daikin Modbus read of address {address} returned an error: {response}"
+                )
 
-        if len(response.registers) != Decoder.COUNT:
-            # Not a response to a register read. Repeat the read once on a new connection.
+            if len(response.registers) == Decoder.COUNT:
+                break
+
+            # Not a response to a register read. Repeat the read on a new connection.
             self._discard_client()
-            if not retry:
+            if not read_retries:
                 raise ConnectionError(
                     f"Daikin Modbus read of address {address} returned "
                     f"{len(response.registers)} registers instead of {Decoder.COUNT}"
                 )
-            _LOGGER.debug("Read of address %s returned %s, reading again", address, response)
+            _LOGGER.debug(
+                "Read of address %s returned %s, reading again", address, response
+            )
             await asyncio.sleep(READ_RETRY_DELAY)
-            await self._async_connect()
-            return await self._async_read(Decoder, index, retry=False)
 
         decoder = Decoder(response.registers)
         _LOGGER.debug(
