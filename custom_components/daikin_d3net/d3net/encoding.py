@@ -116,6 +116,8 @@ class HoldingBase(InputBase):
         """Specific init for Holding registers."""
         super().__init__(registers)
         self._timeWrite = None
+        # Whether the last write starts the read-after-write delay.
+        self._delayRead = False
 
     @property
     def dirty(self) -> bool:
@@ -139,19 +141,26 @@ class HoldingBase(InputBase):
         return probe.dirty
 
     def writeWithin(self, seconds: float):
-        """Was the object written to modbus within the last X mins."""
-        if self._timeWrite is None:
+        """Was a command written to modbus within the last X seconds."""
+        if self._timeWrite is None or not self._delayRead:
             return False
         return time.perf_counter() - self._timeWrite < seconds
+
+    def writeDelay(self, interval: float) -> float:
+        """Seconds left until the last write, of any kind, is at least interval seconds old."""
+        if self._timeWrite is None:
+            return 0
+        return max(0, interval - (time.perf_counter() - self._timeWrite))
 
     def written(self, timestamp: bool = True):
         """Update the object status to reflect that it has just been written.
 
         Pass timestamp=False for a write that only copies the unit's current
-        state, so it doesn't start the read-after-write delay.
+        state, so it doesn't start the read-after-write delay (writeWithin).
+        It still counts towards the spacing between writes (writeDelay).
         """
-        if timestamp:
-            self._timeWrite = time.perf_counter()
+        self._timeWrite = time.perf_counter()
+        self._delayRead = timestamp
         self._dirty = False
 
 

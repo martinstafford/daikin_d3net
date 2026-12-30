@@ -13,7 +13,7 @@ import pytest
 from conftest import regs
 from d3net import gateway as gateway_module
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
-from d3net.gateway import D3netGateway, D3netUnit
+from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
 
 INTERVAL = 0.2  # shortened from 1 s to keep the tests quick
 SLACK = 0.02  # timer jitter allowance
@@ -35,9 +35,9 @@ def short_interval(monkeypatch):
 
 def _holding(power: bool) -> UnitHolding:
     """Holding registers with power just changed to `power`, so they get written."""
-    holding = UnitHolding(regs(HOLDING_ON))
-    holding.power = not power
-    holding.written()
+    registers = UnitHolding(regs(HOLDING_ON))
+    registers.power = not power
+    holding = UnitHolding(registers.registers)  # not written yet
     holding.power = power
     return holding
 
@@ -48,10 +48,12 @@ def _gaps(writes):
 
 def test_writes_to_the_same_unit_are_spaced(fake_client):
     gateway = D3netGateway(lambda: fake_client, 1)
+    holding = _holding(False)
 
     async def run():
-        await gateway.async_write(_holding(False), 0)
-        await gateway.async_write(_holding(True), 0)
+        await gateway.async_write(holding, 0)
+        holding.power = True
+        await gateway.async_write(holding, 0)
 
     asyncio.run(run())
     assert len(fake_client.writes) == 2
@@ -72,12 +74,14 @@ def test_writes_to_other_units_are_not_delayed(fake_client):
 
 def test_write_after_the_interval_is_not_delayed(fake_client):
     gateway = D3netGateway(lambda: fake_client, 1)
+    holding = _holding(False)
 
     async def run():
-        await gateway.async_write(_holding(False), 0)
+        await gateway.async_write(holding, 0)
         await asyncio.sleep(INTERVAL)
+        holding.power = True
         start = time.perf_counter()
-        await gateway.async_write(_holding(True), 0)
+        await gateway.async_write(holding, 0)
         return time.perf_counter() - start
 
     assert asyncio.run(run()) < INTERVAL / 2
@@ -85,12 +89,12 @@ def test_write_after_the_interval_is_not_delayed(fake_client):
 
 def test_skipped_writes_are_not_delayed(fake_client):
     gateway = D3netGateway(lambda: fake_client, 1)
-    unchanged = UnitHolding(regs(HOLDING_ON))  # not dirty, so not written
+    holding = _holding(False)
 
     async def run():
-        await gateway.async_write(_holding(False), 0)
+        await gateway.async_write(holding, 0)
         start = time.perf_counter()
-        await gateway.async_write(unchanged, 0)
+        await gateway.async_write(holding, 0)  # no longer dirty, so not written
         return time.perf_counter() - start
 
     assert asyncio.run(run()) < INTERVAL / 2
@@ -115,6 +119,28 @@ def test_sync_write_and_command_are_spaced(fake_client):
         await unit.async_write_commit()
 
     asyncio.run(turn_on())
+    powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
+    assert powers == [False, True]
+    assert _gaps(fake_client.writes)[0] >= INTERVAL - SLACK
+
+
+def test_command_right_after_a_poll_sync_is_spaced(fake_client):
+    """A poll's sync write counts towards the interval, though it isn't a command."""
+    fake_client.set_input(2000, regs(STATUS_OFF))
+    fake_client.set_holding(2000, regs(HOLDING_ON))
+    gateway = D3netGateway(lambda: fake_client, 1)
+    unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
+    # Polling reads holding once and keeps it, so by now it was read long ago.
+    unit._holding = UnitHolding(regs(HOLDING_ON))
+    unit._holding._timeRead -= CACHE_WRITE + 1
+
+    async def poll_then_turn_on():
+        await unit.async_update_status()
+        await unit.async_write_prepare()
+        unit.status.power = True
+        await unit.async_write_commit()
+
+    asyncio.run(poll_then_turn_on())
     powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
     assert powers == [False, True]
     assert _gaps(fake_client.writes)[0] >= INTERVAL - SLACK

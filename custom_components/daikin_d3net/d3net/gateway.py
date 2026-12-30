@@ -66,8 +66,6 @@ class D3netGateway:
         self._units: D3netUnit | None = None
         self._throttle = None
         self._lock = asyncio.Lock()
-        # perf_counter() time of the last write to each unit index.
-        self._last_write: dict[int, float] = {}
 
     @property
     def units(self):
@@ -245,12 +243,10 @@ class D3netGateway:
         if decode.dirty:
             # Space out writes to the same unit. Wait before taking the lock so
             # writes to other units aren't held up.
-            last = self._last_write.get(index)
-            if last is not None:
-                wait = WRITE_INTERVAL - (time.perf_counter() - last)
-                if wait > 0:
-                    _LOGGER.debug("Write %02i waiting %.2f s", index, wait)
-                    await asyncio.sleep(wait)
+            wait = decode.writeDelay(WRITE_INTERVAL)
+            if wait > 0:
+                _LOGGER.debug("Write %02i waiting %.2f s", index, wait)
+                await asyncio.sleep(wait)
             async with self._lock:
                 await self._async_connect()
                 await self._throttle_start()
@@ -274,7 +270,6 @@ class D3netGateway:
                     )
 
                 await self._throttle_end()
-                self._last_write[index] = time.perf_counter()
                 decode.written(timestamp)
 
 
@@ -388,10 +383,12 @@ class D3netUnit:
     async def async_write_prepare(self):
         """Prepare the holding registers for a write by reading them and making sure they match the current status."""
         # Only reload holding if it's not dirty and older than CACHE_WRITE, otherwise assume we're authorative.
+        # Also keep it just after a sync write, as it holds the time the next write has to be spaced from.
         if self._holding is None or (
             not self._holding.dirty
             and not self._holding.readWithin(CACHE_WRITE)
             and not self._holding.writeWithin(CACHE_WRITE)
+            and not self._holding.writeDelay(WRITE_INTERVAL)
         ):
             self._holding = await self._gateway.async_read(UnitHolding, self._index)
             self._holding.sync(self._status, self.SYNC_PROPERTIES)
