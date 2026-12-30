@@ -8,13 +8,12 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import D3netCoordinator
 from .d3net.gateway import D3netUnit
+from .entity import D3netEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,24 +29,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class D3netBinarySensorBase(CoordinatorEntity, BinarySensorEntity):
-    """Consolidation of sensor initialization."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize the sensor object."""
-        super().__init__(coordinator, context=unit)
-        self._unit = unit
-        self._coordinator = coordinator
-        self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
-        self._attr_device_name = self._attr_device_info["name"]
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
-        self.async_write_ha_state()
-
-
-class D3netBinarySensorFilter(D3netBinarySensorBase):
+class D3netBinarySensorFilter(D3netEntity, BinarySensorEntity):
     """Binary Sensor object for filter cleaning alter."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:

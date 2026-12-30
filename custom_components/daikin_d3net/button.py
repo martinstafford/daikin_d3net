@@ -6,12 +6,11 @@ from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import D3netCoordinator
 from .d3net.gateway import D3netUnit
+from .entity import D3netEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,19 +26,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class D3netButtonBase(CoordinatorEntity, ButtonEntity):
-    """Consolidation of sensor initialization."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize the sensor object."""
-        super().__init__(coordinator, context=unit)
-        self._unit = unit
-        self._coordinator = coordinator
-        self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
-        self._attr_device_name = self._attr_device_info["name"]
-
-
-class D3netButtonFilter(D3netButtonBase):
+class D3netButtonFilter(D3netEntity, ButtonEntity):
     """Button object for filter cleaning reset."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
@@ -57,6 +44,5 @@ class D3netButtonFilter(D3netButtonBase):
 
     async def async_press(self) -> None:
         """Handle the button press."""
-        await self._unit.async_write_prepare()
-        self._unit.filter_reset()
-        await self._unit.async_write_commit()
+        async with self._async_write() as unit:
+            unit.filter_reset()
