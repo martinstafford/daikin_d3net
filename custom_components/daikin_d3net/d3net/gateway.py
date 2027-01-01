@@ -342,6 +342,11 @@ class D3netUnit:
         return self._status
 
     @property
+    def setpoint_limits(self) -> tuple[int, int]:
+        """Lowest and highest setpoint for the unit's current operating mode."""
+        return self._capabilities.setpoint_limits(self._status.operating_mode)
+
+    @property
     def errors(self) -> UnitError:
         """Error object for the unit."""
         if self._error is None or not self._holding.readWithin(CACHE_ERROR):

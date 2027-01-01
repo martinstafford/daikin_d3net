@@ -126,12 +126,12 @@ class D3netClimate(D3netEntity, ClimateEntity):
     @property
     def max_temp(self) -> float:
         """Maximum Temperature."""
-        return self._unit.capabilities.heat_setpoint_upperlimit
+        return self._unit.setpoint_limits[1]
 
     @property
     def min_temp(self) -> float:
         """Minimum Temperature."""
-        return self._unit.capabilities.cool_setpoint_lowerlimit
+        return self._unit.setpoint_limits[0]
 
     @property
     def hvac_mode(self) -> HVACMode:
