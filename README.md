@@ -35,7 +35,7 @@ The code is in two layers:
 - `custom_components/daikin_d3net/d3net` talks to the Daikin adapter: registers, encoding, timing and retries. It doesn't depend on Home Assistant, so other Python programs can use it. Please keep Home Assistant imports out of it.
 - `custom_components/daikin_d3net` is the Home Assistant integration built on it: setup, configuration and entities.
 
-To run the tests, which don't need Home Assistant:
+To run the tests (the ones for the entities are skipped unless Home Assistant is installed too):
 
 ```
 pip install -r requirements_test.txt
