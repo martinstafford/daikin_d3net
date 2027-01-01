@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
@@ -11,8 +9,6 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .__init__ import D3netCoordinator
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -26,8 +24,6 @@ from .d3net.const import (
 )
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import logging
-
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -17,8 +15,6 @@ from .const import MODE_DAIKIN_HA, MODE_HA_TEXT, OPERATION_MODE_ICONS
 from .d3net.const import D3netCoolHeatMaster
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity, D3netSystemEntity
-
-_LOGGER = logging.getLogger(__name__)
 
 # State of a ventilation unit that is on
 VENTILATION = "Ventilation"

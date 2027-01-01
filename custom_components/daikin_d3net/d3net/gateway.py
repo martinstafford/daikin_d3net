@@ -178,14 +178,12 @@ class D3netGateway:
             result = await self._client.connect()
         except (ModbusException, OSError, asyncio.TimeoutError) as ex:
             self._discard_client()
-            _LOGGER.debug("Daikin Modbus unable to connect to %s:%s", host, port)
             raise ConnectionError(
                 f"Daikin Modbus unable to connect to {host}:{port}: {ex}"
             ) from ex
 
         if not result:
             self._discard_client()
-            _LOGGER.debug("Daikin Modbus unable to connect to %s:%s", host, port)
             raise ConnectionError(f"Daikin Modbus unable to connect to {host}:{port}")
 
         _LOGGER.debug("Daikin Modbus connected to %s:%s", host, port)

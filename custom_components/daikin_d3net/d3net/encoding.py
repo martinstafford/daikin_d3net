@@ -1,7 +1,6 @@
 """Daikin DIII-Net Modbus data structures."""
 
 from enum import Enum
-import logging
 import time
 
 from .const import (
@@ -15,8 +14,6 @@ from .const import (
     D3netVentilationMode,
     D3netVentilationRate,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 
 class InputBase:

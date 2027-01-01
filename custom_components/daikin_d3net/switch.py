@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.climate import HVACMode
@@ -23,8 +22,6 @@ from .const import (
 )
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
-
-_LOGGER = logging.getLogger(__name__)
 
 
 # The key is the property of D3netUnitExtras

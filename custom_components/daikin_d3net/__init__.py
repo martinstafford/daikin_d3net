@@ -85,7 +85,7 @@ def create_gateway(config: Mapping[str, Any]) -> D3netGateway:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Daikin Modbus from a config entry."""
-    _LOGGER.info("Setup %s.%s", DOMAIN, entry.data[CONF_NAME])
+    _LOGGER.debug("Setup %s.%s", DOMAIN, entry.data[CONF_NAME])
 
     gateway = create_gateway(entry.data)
     try:
