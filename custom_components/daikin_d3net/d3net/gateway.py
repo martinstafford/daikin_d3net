@@ -62,6 +62,9 @@ READ_RETRIES = 1
 ILLEGAL_DATA_ADDRESS = 2
 # Seconds to wait before each repeat.
 READ_RETRY_DELAY = 0.5
+# Polls in a row that can fail to sync a unit's holding registers before it's
+# logged as a warning. A single failure is put right by the next poll.
+SYNC_FAILURES_WARN = 3
 
 
 class UnsupportedRegisterError(ConnectionError):
@@ -586,6 +589,7 @@ class D3netUnit:
         self._capabilities: UnitCapability = capabilities
         self._status: UnitStatus = status
         self._holding: UnitHolding | None = None
+        self._sync_failures = 0
         self._errors: UnitError | None = None
         # The status bit when the errors were last read
         self._errors_normal_operation: bool | None = None
@@ -724,9 +728,10 @@ class D3netUnit:
             if self._holding is None:
                 # Read once. After that only this integration writes them.
                 self._holding = await self._gateway.async_read(UnitHolding, self._index)
-            if self._holding.dirty or not self._holding.differs(
-                self._status, self._sync_properties
-            ):
+            if self._holding.dirty:
+                return
+            if not self._holding.differs(self._status, self._sync_properties):
+                self._sync_succeeded()
                 return
             _LOGGER.debug(
                 "Holding %02i out of sync with status, syncing", self._index
@@ -737,11 +742,30 @@ class D3netUnit:
             await self._gateway.async_write(
                 self._holding, self._index, timestamp=False
             )
+            self._sync_succeeded()
         except ConnectionError as ex:
             # Status was read fine; drop the cache so the next poll or command
             # reads the holding registers again.
             self._holding = None
-            _LOGGER.debug("Holding %02i sync failed: %s", self._index, ex)
+            self._sync_failures += 1
+            if self._sync_failures == SYNC_FAILURES_WARN:
+                _LOGGER.warning(
+                    "Unable to sync unit %s's holding registers with its status, so "
+                    "it may ignore commands: %s",
+                    self.unit_id,
+                    ex,
+                )
+            else:
+                _LOGGER.debug("Unit %s holding sync failed: %s", self.unit_id, ex)
+
+    def _sync_succeeded(self):
+        """Note that the holding registers match status, and log it after a warning."""
+        if self._sync_failures >= SYNC_FAILURES_WARN:
+            _LOGGER.info(
+                "Unit %s's holding registers are in sync with its status again",
+                self.unit_id,
+            )
+        self._sync_failures = 0
 
     async def async_write_prepare(self):
         """Prepare the holding registers for a write by reading them and making sure they match the current status."""
