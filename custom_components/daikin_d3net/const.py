@@ -6,8 +6,6 @@ from homeassistant.components.climate import (
     FAN_LOW,
     FAN_MEDIUM,
     FAN_MIDDLE,
-    FAN_OFF,
-    FAN_ON,
     FAN_TOP,
     SWING_OFF,
     SWING_ON,
@@ -106,27 +104,21 @@ ACTION_DAIKIN_HA = {
 }
 
 FANSPEEDCAPABILITY_DAIKIN_HA = {
-    D3netFanSpeedCapability.Fixed: [FAN_ON, FAN_OFF, FAN_HIGH],
-    D3netFanSpeedCapability.Step2: [FAN_ON, FAN_OFF, FAN_AUTO, FAN_LOW, FAN_TOP],
+    D3netFanSpeedCapability.Fixed: [FAN_TOP],
+    D3netFanSpeedCapability.Step2: [FAN_AUTO, FAN_LOW, FAN_TOP],
     D3netFanSpeedCapability.Step3: [
-        FAN_ON,
-        FAN_OFF,
         FAN_AUTO,
         FAN_LOW,
         FAN_MIDDLE,
         FAN_TOP,
     ],
     D3netFanSpeedCapability.Step4: [
-        FAN_ON,
-        FAN_OFF,
         FAN_AUTO,
         FAN_LOW,
         FAN_MIDDLE,
         FAN_HIGH,
     ],
     D3netFanSpeedCapability.Step5: [
-        FAN_ON,
-        FAN_OFF,
         FAN_AUTO,
         FAN_LOW,
         FAN_MEDIUM,

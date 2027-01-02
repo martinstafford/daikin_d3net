@@ -5,8 +5,6 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.climate import (
-    FAN_OFF,
-    SWING_OFF,
     ClimateEntity,
     ClimateEntityFeature,
     ClimateServiceArgument,
@@ -93,7 +91,7 @@ class D3netClimate(D3netEntity, ClimateEntity):
 
         if unit.capabilities.fan_speed_capable:
             self._attr_supported_features |= ClimateEntityFeature.FAN_MODE
-            self.fan_modes = FANSPEEDCAPABILITY_DAIKIN_HA[
+            self._attr_fan_modes = FANSPEEDCAPABILITY_DAIKIN_HA[
                 unit.capabilities.fan_speed_steps
             ]
 
@@ -160,16 +158,12 @@ class D3netClimate(D3netEntity, ClimateEntity):
     @property
     def fan_mode(self):
         """The current fan mode."""
-        if self._unit.status.fan:
-            return FANSPEED_DAIKIN_HA[self._unit.status.fan_speed]
-        return FAN_OFF
+        return FANSPEED_DAIKIN_HA[self._unit.status.fan_speed]
 
     @property
     def swing_mode(self):
         """The current swing mode."""
-        if self._unit.status.fan:
-            return SWINGMODE_DAIKIN_HA[self._unit.status.fan_direct]
-        return SWING_OFF
+        return SWINGMODE_DAIKIN_HA[self._unit.status.fan_direct]
 
     async def async_turn_on(self) -> None:
         """Turn on the unit."""

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.components.climate import FAN_OFF, FAN_ON
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -79,8 +78,7 @@ class D3netSelectFanSpeed(D3netEntity, SelectEntity):
         self._attr_unique_id = self._attr_name
         self._attr_options = []
         for step in FANSPEEDCAPABILITY_DAIKIN_HA[unit.capabilities.fan_speed_steps]:
-            if step not in (FAN_ON, FAN_OFF):
-                self._attr_options.append(step.title())
+            self._attr_options.append(step.title())
         self._attr_icon = "mdi:fan"
 
     @property
