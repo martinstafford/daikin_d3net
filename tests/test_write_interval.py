@@ -10,21 +10,16 @@ import time
 
 import pytest
 
-from conftest import regs
+from conftest import CAPABILITY, HOLDING_ON, STATUS_OFF, regs
 from d3net import gateway as gateway_module
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
 from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
 
+# The adapter needs at least this
+assert gateway_module.WRITE_INTERVAL >= 0.5
+
 INTERVAL = 0.2  # shortened from 1 s to keep the tests quick
 SLACK = 0.02  # timer jitter allowance
-
-# Real registers: unit off at the wall controller, while the holding
-# registers still hold the integration's last command (on).
-STATUS_OFF = (
-    "0001000000000000 0100001000010010 0000000011110000 "
-    "0000000000000000 0000000011101000 1000000000000000"
-)
-HOLDING_ON = "0001000001100001 0000001000000010 0000000011110000"
 
 
 @pytest.fixture(autouse=True)
@@ -111,7 +106,9 @@ def test_sync_write_and_command_are_spaced(fake_client):
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, regs(HOLDING_ON))
     gateway = D3netGateway(fake_client)
-    unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
+    unit = D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(STATUS_OFF))
+    )
 
     async def turn_on():
         await unit.async_set(power=True)
@@ -127,7 +124,9 @@ def test_command_right_after_a_poll_sync_is_spaced(fake_client):
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, regs(HOLDING_ON))
     gateway = D3netGateway(fake_client)
-    unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
+    unit = D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(STATUS_OFF))
+    )
     # Polling reads holding once and keeps it, so by now it was read long ago.
     unit._holding = UnitHolding(regs(HOLDING_ON))
     unit._holding._timeRead -= CACHE_WRITE + 1
@@ -147,14 +146,18 @@ def test_filter_reset_writes_are_spaced(fake_client):
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, _holding(False).registers)  # power off
     gateway = D3netGateway(fake_client)
-    unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
+    unit = D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(STATUS_OFF))
+    )
 
     async def reset_filter():
         await unit.async_reset_filter()
 
     asyncio.run(reset_filter())
     assert len(fake_client.writes) == 2
-    assert [UnitHolding(values).filter_reset for _, _, values in fake_client.writes] == [
+    assert [
+        UnitHolding(values).filter_reset for _, _, values in fake_client.writes
+    ] == [
         True,
         False,
     ]

@@ -1,13 +1,11 @@
 {
     "config": {
         "abort": {
-            "already_configured": "裝置已設定完成",
             "reconfigure_successful": "重新設定成功"
         },
         "error": {
             "already_configured": "裝置已設定完成",
             "cannot_connect": "連線失敗",
-            "unknown": "未預期錯誤",
             "name_exists": "此前綴已被其他項目使用",
             "device_in_use": "此序列埠已被其他設定使用"
         },

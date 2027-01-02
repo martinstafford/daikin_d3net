@@ -1,13 +1,11 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Das Gerät ist bereits eingerichtet",
             "reconfigure_successful": "Die Neukonfiguration war erfolgreich"
         },
         "error": {
             "already_configured": "Das Gerät ist bereits eingerichtet",
             "cannot_connect": "Verbindung fehlgeschlagen",
-            "unknown": "Unerwarteter Fehler",
             "name_exists": "Dieses Präfix wird bereits von einem anderen Eintrag verwendet",
             "device_in_use": "Die serielle Schnittstelle wird bereits mit anderen Einstellungen verwendet"
         },

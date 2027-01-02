@@ -1,13 +1,11 @@
 {
     "config": {
         "abort": {
-            "already_configured": "L'appareil est déjà configuré",
             "reconfigure_successful": "La reconfiguration a réussi"
         },
         "error": {
             "already_configured": "L'appareil est déjà configuré",
             "cannot_connect": "Échec de connexion",
-            "unknown": "Erreur inattendue",
             "name_exists": "Une autre entrée utilise déjà ce préfixe",
             "device_in_use": "Le port série est déjà utilisé avec d'autres paramètres"
         },

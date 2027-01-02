@@ -1,7 +1,6 @@
 """Daikin DIII-Net Modbus data structures."""
 
 from enum import Enum
-import logging
 import time
 from typing import Self
 
@@ -16,8 +15,6 @@ from .const import (
     D3netVentilationMode,
     D3netVentilationRate,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 
 class InputBase:
@@ -191,7 +188,7 @@ class SystemStatus(InputBase):
 
     @property
     def initialised(self) -> bool:
-        """Is the interface initialised and communciating."""
+        """Is the interface initialised and communicating."""
         return self._decode_bit(0)
 
     @property
@@ -260,7 +257,9 @@ class UnitCapability(InputBase):
 
     @property
     def fan_direct_steps(self) -> D3netFanDirectionCapability | None:
-        """Enum of FAN DIRECTION STEPS, or None for an unknown value."""
+        """Enum of FAN DIRECTION STEPS, or None without any or for an unknown value."""
+        if not self.fan_direct_capable:
+            return None
         return self._decode_enum(D3netFanDirectionCapability, 8, 3)
 
     @property
@@ -270,7 +269,9 @@ class UnitCapability(InputBase):
 
     @property
     def fan_speed_steps(self) -> D3netFanSpeedCapability | None:
-        """Enum of FAN SPEED STEPS, or None for an unknown value."""
+        """Enum of FAN SPEED STEPS, or None without any or for an unknown value."""
+        if not self.fan_speed_capable:
+            return None
         return self._decode_enum(D3netFanSpeedCapability, 12, 3)
 
     @property
@@ -575,7 +576,8 @@ class UnitHolding(_UnitControl, HoldingBase):
 
         Fan control applies to the fan speed and direction together. So if
         either is unknown both are left out and it is turned off, or the unit
-        would be sent an old value of the unknown one.
+        would be sent an old value of the unknown one. It is also off for a unit
+        without a fan to control (4P642495-1A p34).
 
         Also ends a filter reset, as the filter sign would never appear again
         if one was left on by a failure part way through it.
@@ -588,10 +590,9 @@ class UnitHolding(_UnitControl, HoldingBase):
         }
         if unknown & self.FAN_PROPERTIES:
             unknown |= self.FAN_PROPERTIES
-            self.fan_control = False
-        elif self.FAN_PROPERTIES.intersection(properties):
-            self.fan_control = True
-        super().sync(source, [name for name in properties if name not in unknown])
+        known = [name for name in properties if name not in unknown]
+        self.fan_control = not self.FAN_PROPERTIES.isdisjoint(known)
+        super().sync(source, known)
 
     @property
     def fan_control(self) -> bool:

@@ -4,12 +4,10 @@ import asyncio
 
 import pytest
 
-from conftest import regs
+from conftest import ON, STATUS_ON, regs
 from d3net.const import D3netCoolHeatMaster
 from d3net.encoding import UnitStatus
 from d3net.gateway import D3netGateway
-
-ON = [1, 0x0202, 240, 0, 232, 0]
 
 
 @pytest.mark.parametrize(
@@ -38,17 +36,13 @@ def test_cool_heat_master(value, master):
 
 
 def test_cool_heat_master_of_a_real_unit():
-    status = UnitStatus(
-        regs(
-            "0001000000000001 0100001000010010 0000000011110000 "
-            "0000000000000000 0000000011101000 1000000000000000"
-        )
-    )
+    status = UnitStatus(regs(STATUS_ON))
     assert status.cool_heat_master is D3netCoolHeatMaster.SLAVE
 
 
 @pytest.mark.parametrize(
-    ("register", "demand"), [(0, False), (1, False), (1 << 7, False), (1 << 7 | 1, True)]
+    ("register", "demand"),
+    [(0, False), (1, False), (1 << 7, False), (1 << 7 | 1, True)],
 )
 def test_demand_needs_the_unit_to_be_on(fake_client, register, demand):
     fake_client.set_input(0, [1, 1])

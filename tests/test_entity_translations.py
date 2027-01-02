@@ -1,7 +1,6 @@
 """Names come from the translations, and icons are on the entities. Needs Home Assistant."""
 
 import json
-import pathlib
 
 import pytest
 
@@ -9,11 +8,10 @@ pytest.importorskip("homeassistant")
 
 from custom_components.daikin_d3net import PLATFORMS  # noqa: E402
 from custom_components.daikin_d3net.const import ENTITY_ICONS  # noqa: E402
-from test_entities import _entities, stand_in  # noqa: E402
+from ha_helpers import LANGUAGES, entities_of, stand_in  # noqa: E402
 from test_extras import set_units  # noqa: E402
 
-ROOT = pathlib.Path(__file__).resolve().parents[1] / "custom_components/daikin_d3net"
-LANGUAGES = sorted((ROOT / "translations").glob("*.json"))
+ENGLISH = next(path for path in LANGUAGES if path.stem == "en")
 
 
 @pytest.fixture
@@ -24,7 +22,7 @@ def found(fake_client):
     fake_client.set_input(1000, [0xDD1F])
     coordinator = stand_in(fake_client)
     return {
-        platform: {e.translation_key: e for e in _entities(platform, coordinator)}
+        platform: {e.translation_key: e for e in entities_of(platform, coordinator)}
         for platform in PLATFORMS
     }
 
@@ -47,7 +45,7 @@ def test_every_entity_has_a_name_in_every_language(found, path):
 def test_english_names_match_the_unique_ids(found):
     """So that entities keep the names, and new ones the ids, that they had."""
     found.pop("climate")
-    english = _load(ROOT / "translations" / "en.json")
+    english = _load(ENGLISH)
     for platform, entities in found.items():
         for key, entity in entities.items():
             if entity.unique_id.startswith("Daikin "):

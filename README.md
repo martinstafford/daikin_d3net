@@ -38,7 +38,7 @@ Some units have more than an ordinary indoor unit. These entities are only added
 
 Applied units don't report a room temperature or setpoint, so they don't have those entities. They are recognised by not reporting any limits for the setpoint.
 
-What a unit supports is checked when the integration starts, so reload it after changing your units. These follow Daikin's design guide, but haven't been tested with real units. Please report how they work with yours.
+What a unit supports is checked when the integration starts, so reload it after changing a unit for a different one. These follow Daikin's design guide, but haven't been tested with real units. Please report how they work with yours.
 
 ### System
 
@@ -93,7 +93,9 @@ The connection stays open between polls. If something outside Home Assistant als
 
 If the adapter is still starting up, the integration waits and tries again until it is ready.
 
-To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. You can also change between a gateway and a serial port, and keep your entities. The new settings are tested in the same way. The entity prefix can't be changed.
+A unit that you add later is found by itself. After removing one, reload the integration and delete its device from the device's page.
+
+To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. You can also change between a gateway and a serial port, and keep your entities. If several adapters share a serial port, changing its speed, parity or stop bits for one changes them for all. The new settings are tested in the same way. The entity prefix can't be changed.
 
 How often the units are polled, every 10 seconds by default, can be changed with Configure on the same page.
 

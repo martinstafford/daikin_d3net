@@ -11,7 +11,7 @@ from modbus_connection import ModbusError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntry, DeviceInfo
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -79,6 +79,14 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
             identifiers={(DOMAIN, self.config_entry.entry_id)},
         )
 
+    def has_device(self, device: DeviceEntry) -> bool:
+        """Whether a device is the system or one of its units."""
+        infos = [
+            self.system_device_info,
+            *(self.device_info(unit) for unit in self._gateway.units),
+        ]
+        return any(not device.identifiers.isdisjoint(i["identifiers"]) for i in infos)
+
     def register_system_device(self) -> None:
         """Add the system device, which has to exist before units can link to it."""
         device = async_get_device_registry(self.hass).async_get_or_create_from_info(
@@ -100,7 +108,7 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
             raise UpdateFailed(
                 f"Timed out after {UPDATE_TIMEOUT} seconds polling the Daikin gateway"
             ) from ex
-        if self._gateway.skipped_unit_returned:
+        if self._gateway.new_unit_found:
             # Discover the units again
-            _LOGGER.info("A unit that was skipped at startup is back, reloading")
+            _LOGGER.info("Found a unit that is new or was skipped, reloading")
             self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)

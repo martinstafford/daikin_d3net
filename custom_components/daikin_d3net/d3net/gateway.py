@@ -134,9 +134,16 @@ class D3netGateway:
         ]
 
     @property
-    def skipped_unit_returned(self) -> bool:
-        """Whether a unit that discovery left out can now be discovered."""
-        return any(self.communicating(index) for index in self._skipped)
+    def new_unit_found(self) -> bool:
+        """Whether there is a unit that discovery didn't find, or had to leave out."""
+        if self._system is None or not self._system.initialised:
+            return False
+        known = {unit.index for unit in self._units}
+        return any(
+            self.communicating(index)
+            for index in range(len(self._system.units_connected))
+            if index not in known
+        )
 
     async def _async_reconnect(self) -> None:
         """Drop the connection. The next request makes a new one.
@@ -535,14 +542,6 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
 
     HOLDING = UnitHolding
 
-    SYNC_PROPERTIES = (
-        "power",
-        "fan_direct",
-        "fan_speed",
-        "operating_mode",
-        "temp_setpoint",
-    )
-
     def __init__(
         self,
         gateway: D3netGateway,
@@ -553,14 +552,18 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         """Unit Initialize"""
         # Only ventilation units have this mode, and they have no other
         self._is_ventilation = status.operating_mode == D3netOperationMode.VENT
-        self._has_ventilation_rate = (
-            self._is_ventilation and status.ventilation_rate is not None
+        self._has_room_temperature = (
+            not self._is_ventilation and capabilities.room_temperature_capable
         )
-        properties = list(self.SYNC_PROPERTIES)
-        if self._is_ventilation:
-            properties = ["power"]
-            if self._has_ventilation_rate:
-                properties.append("ventilation_rate")
+        properties = ["power"]
+        if not self._is_ventilation:
+            properties.append("operating_mode")
+            if capabilities.fan_speed_capable or capabilities.fan_direct_capable:
+                properties += ["fan_direct", "fan_speed"]
+            if self._has_room_temperature:
+                properties.append("temp_setpoint")
+        elif status.ventilation_rate is not None:
+            properties.append("ventilation_rate")
         super().__init__(gateway, index, status, properties)
         self._capabilities = capabilities
         self._errors: UnitError | None = None
@@ -606,12 +609,7 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
     @property
     def has_room_temperature(self) -> bool:
         """Whether the unit has a room temperature and setpoint."""
-        return not self._is_ventilation and self._capabilities.room_temperature_capable
-
-    @property
-    def has_ventilation_rate(self) -> bool:
-        """Whether this is a ventilation unit with a rate that can be changed."""
-        return self._has_ventilation_rate
+        return self._has_room_temperature
 
     @property
     def extras(self) -> D3netUnitExtras | None:
@@ -626,9 +624,28 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         if extras.properties:
             self._extras = extras
 
-    def supports(self, name: str) -> bool:
-        """Whether the unit has a property of D3netUnitExtras."""
+    def _is_extra(self, name: str) -> bool:
+        """Whether a property is one of the extras."""
         return self._extras is not None and name in self._extras.properties
+
+    def supports(self, name: str) -> bool:
+        """Whether the unit has a property that can be set, of its own or an extra."""
+        return name in self._properties or self._is_extra(name)
+
+    def value(self, name: str) -> Any:
+        """Current value of a property that the unit supports."""
+        source = self._extras if self._is_extra(name) else self
+        return getattr(source.status, name)
+
+    async def async_set(self, **changes: Any) -> None:
+        """Send a command to change properties, together.
+
+        The extras have registers of their own, so they can't be mixed with others.
+        """
+        if changes and all(self._is_extra(name) for name in changes):
+            await self._extras.async_set(**changes)
+        else:
+            await super().async_set(**changes)
 
     async def async_reset_filter(self) -> None:
         """Reset the filter sign."""

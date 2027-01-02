@@ -34,4 +34,6 @@ def test_d3net_is_standalone():
         )
         if imports:
             found[str(relative)] = imports
-    assert not found, f"d3net must not import Home Assistant or the integration: {found}"
+    assert not found, (
+        f"d3net must not import Home Assistant or the integration: {found}"
+    )

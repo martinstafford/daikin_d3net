@@ -1,18 +1,10 @@
 """Entities of specialised units, and the ones hidden from others. Needs Home Assistant."""
 
-import asyncio
-
 import pytest
 
 pytest.importorskip("homeassistant")
 
-from test_config_flow import (  # noqa: E402, F401
-    OLD,
-    add_entry,
-    clients,
-    home_assistant,
-    states,
-)
+from ha_helpers import states  # noqa: E402
 from test_extras import HYDROBOX, set_units  # noqa: E402
 
 WATER = {"Heating Water Setpoint", "Cooling Water Setpoint"}
@@ -22,20 +14,9 @@ EXTRAS = WATER | HOT_WATER | VENTILATION | {"Low Noise"}
 
 
 @pytest.fixture
-def units(clients, fake_client):  # noqa: F811
+def units(clients, fake_client):
     set_units(fake_client)
     return fake_client
-
-
-def _run(tmp_path, step):
-    async def run():
-        async with home_assistant(tmp_path) as hass:
-            entry = await add_entry(hass, "Daikin", OLD)
-            await entry.runtime_data.async_refresh()
-            await hass.async_block_till_done()
-            return await step(hass, entry)
-
-    return asyncio.run(run())
 
 
 async def _states(hass, entry):
@@ -51,8 +32,8 @@ def _of(found, unit):
     }
 
 
-def test_only_supported_entities_exist(tmp_path, units, caplog):
-    found = _run(tmp_path, _states)
+def test_only_supported_entities_exist(with_entry, units, caplog):
+    found = with_entry(_states)
     assert EXTRAS.isdisjoint(_of(found, "1-00"))
     assert EXTRAS & _of(found, "1-01").keys() == EXTRAS - VENTILATION
     assert EXTRAS & _of(found, "1-02").keys() == VENTILATION
@@ -64,8 +45,8 @@ def test_only_supported_entities_exist(tmp_path, units, caplog):
     assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 
-def test_ventilation_unit_has_no_heating_or_cooling_entities(tmp_path, units):
-    found = _of(_run(tmp_path, _states), "1-02")
+def test_ventilation_unit_has_no_heating_or_cooling_entities(with_entry, units):
+    found = _of(with_entry(_states), "1-02")
     assert found.pop("Filter Reset") == "unknown"
     assert found == {
         "Power": "on",
@@ -80,8 +61,8 @@ def test_ventilation_unit_has_no_heating_or_cooling_entities(tmp_path, units):
     }
 
 
-def test_states_of_a_water_heating_unit(tmp_path, units):
-    found = _of(_run(tmp_path, _states), "1-01")
+def test_states_of_a_water_heating_unit(with_entry, units):
+    found = _of(with_entry(_states), "1-01")
     assert {name: found[name] for name in EXTRAS - VENTILATION} == {
         "Heating Water Setpoint": "35.5",
         "Cooling Water Setpoint": "-2.0",
@@ -92,7 +73,7 @@ def test_states_of_a_water_heating_unit(tmp_path, units):
     }
 
 
-def test_commands(tmp_path, units):
+def test_commands(with_entry, units):
     async def step(hass, entry):
         for domain, service, entity, data in (
             ("number", "set_value", "1_01_heating_water_setpoint", {"value": 40.5}),
@@ -110,9 +91,12 @@ def test_commands(tmp_path, units):
             )
         return states(hass, entry)
 
-    found = _run(tmp_path, step)
+    found = with_entry(step)
     assert [units.holding[2400 + HYDROBOX * 4 + i] for i in range(4)] == [
-        405, 0x10000 - 20, 50 << 8 | 0b100, 0,
+        405,
+        0x10000 - 20,
+        50 << 8 | 0b100,
+        0,
     ]
     assert units.holding[2400 + 2 * 4 + 3] == 3 << 6
     assert units.holding[2000 + 2 * 3] == 2 << 12 | 1
@@ -120,7 +104,7 @@ def test_commands(tmp_path, units):
     assert _of(found, "1-02")["Ventilation Rate"] == "Low"
 
 
-def test_applied_unit_has_no_room_temperature(tmp_path, units):
+def test_applied_unit_has_no_room_temperature(with_entry, units):
     """It has neither a temperature, a setpoint nor limits for one."""
     units.set_input(1000 + 4 * 3, [0b110, 0, 0])
     units.set_input(2000 + 4 * 6, [1, 0x0202, 0, 0, 0, 0])
@@ -128,7 +112,7 @@ def test_applied_unit_has_no_room_temperature(tmp_path, units):
     async def step(hass, entry):
         return states(hass, entry)
 
-    found = _run(tmp_path, step)
+    found = with_entry(step)
     applied = _of(found, "1-04")
     assert {"Temperature", "Setpoint"}.isdisjoint(applied)
     assert {"Mode", "Power", "Heating Water Setpoint"} < applied.keys()

@@ -28,6 +28,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -66,11 +67,23 @@ _LOGGER = logging.getLogger(__name__)
 # number, and an address can change, so entries have no unique id.
 ADAPTER_KEYS = (CONF_HOST, CONF_PORT, CONF_DEVICE, CONF_SLAVE)
 
+
+def _slave_id(highest: int) -> vol.All:
+    """Return the validator of a slave ID. 0 is for all the slaves on a line."""
+    return vol.All(
+        NumberSelector(
+            NumberSelectorConfig(min=1, max=highest, mode=NumberSelectorMode.BOX)
+        ),
+        vol.Coerce(int),
+    )
+
+
 NETWORK_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
-        vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
-        vol.Optional(CONF_SLAVE, default=DEFAULT_SLAVE): int,
+        vol.Required(CONF_PORT, default=DEFAULT_PORT): cv.port,
+        # The highest address that modbus has, as a gateway could translate it
+        vol.Optional(CONF_SLAVE, default=DEFAULT_SLAVE): _slave_id(247),
         vol.Optional(CONF_PROTOCOL, default=PROTOCOL_TCP): SelectSelector(
             SelectSelectorConfig(
                 options=[
@@ -86,12 +99,8 @@ NETWORK_SCHEMA = vol.Schema(
 SERIAL_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_DEVICE): SerialPortSelector(),
-        vol.Required(CONF_SLAVE, default=DEFAULT_SLAVE): vol.All(
-            NumberSelector(
-                NumberSelectorConfig(min=1, max=15, mode=NumberSelectorMode.BOX)
-            ),
-            vol.Coerce(int),
-        ),
+        # The switches on the adapter go up to this
+        vol.Required(CONF_SLAVE, default=DEFAULT_SLAVE): _slave_id(15),
         vol.Required(CONF_BAUDRATE, default=str(BAUDRATES[0])): vol.All(
             SelectSelector(
                 SelectSelectorConfig(
@@ -203,10 +212,7 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
         Some gateways mix up the responses of two, so keep the entries that
         could be using this one off it.
         """
-        if entry is not None and entry.state in (
-            ConfigEntryState.LOADED,
-            ConfigEntryState.SETUP_RETRY,
-        ):
+        if entry is not None:
             old, new = modbus_params(entry.data), modbus_params(user_input)
             if old.endpoint == new.endpoint and old != new:
                 return await self._async_test_unloaded(user_input, entry)
@@ -225,18 +231,42 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_test_unloaded(
         self, user_input: dict[str, Any], entry: ConfigEntry
     ) -> str | None:
-        """Test new settings for the serial port that an entry has open.
+        """Test new settings for the serial port that an entry already uses.
 
-        It can't be opened with other settings until the entry lets go of it.
+        It can't be opened with other settings until every entry lets go of it.
+        The others are for adapters on the same line, which have to use the same
+        speed, parity and stop bits, so they get the new ones too.
         """
+        endpoint = modbus_params(entry.data).endpoint
+        sharing = [
+            other
+            for other in self.hass.config_entries.async_entries(DOMAIN)
+            if modbus_params(other.data).endpoint == endpoint
+        ]
+        stopped: list[ConfigEntry] = []
         error: str | None = "cannot_connect"
         try:
-            if await self.hass.config_entries.async_unload(entry.entry_id):
-                error = await async_test_connection(self.hass, user_input)
+            for other in sharing:
+                if other.state in (
+                    ConfigEntryState.LOADED,
+                    ConfigEntryState.SETUP_RETRY,
+                ):
+                    stopped.append(other)
+                    if not await self.hass.config_entries.async_unload(other.entry_id):
+                        return error
+            error = await async_test_connection(self.hass, user_input)
+            if not error:
+                # Saving the settings of this entry also loads it
+                sharing.remove(entry)
+                line = {key: user_input[key] for key in (CONF_BAUDRATE, CONF_FRAMING)}
+                for other in sharing:
+                    self.hass.config_entries.async_update_entry(
+                        other, data={**other.data, **line}
+                    )
         finally:
-            # Saving the settings loads it otherwise
-            if error:
-                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            for other in stopped:
+                if other in sharing:
+                    self.hass.config_entries.async_schedule_reload(other.entry_id)
         return error
 
     async def async_step_user(

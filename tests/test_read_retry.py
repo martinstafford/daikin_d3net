@@ -14,6 +14,7 @@ from modbus_connection import (
 )
 import pytest
 
+from conftest import ON
 from d3net import gateway as gateway_module
 from d3net.encoding import UnitHolding, UnitStatus
 from d3net.gateway import D3netGateway
@@ -26,7 +27,7 @@ def no_retry_delay(monkeypatch):
 
 @pytest.fixture
 def gateway(fake_client):
-    fake_client.set_input(2000, [1, 0x0202, 240, 0, 232, 0])
+    fake_client.set_input(2000, ON)
     return D3netGateway(fake_client)
 
 

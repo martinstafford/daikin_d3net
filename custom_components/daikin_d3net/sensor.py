@@ -11,7 +11,7 @@ from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import MODE_DAIKIN_TEXT, OPERATION_MODE_ICONS
+from .const import MODE_DAIKIN_TEXT
 from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.const import D3netCoolHeatMaster
 from .d3net.gateway import D3netUnit
@@ -84,9 +84,7 @@ class D3netSensorState(D3netEntity, SensorEntity):
     @property
     def icon(self) -> str:
         """Icon for operating mode."""
-        if not self._unit.status.power:
-            return "mdi:power-standby"
-        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
+        return self._state_icon
 
 
 class D3netSensorErrorCode(D3netEntity, SensorEntity):

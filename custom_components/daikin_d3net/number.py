@@ -27,7 +27,7 @@ PARALLEL_UPDATES = 0
 class D3netNumberDescription(NumberEntityDescription):
     """Description of a setpoint. The name is part of its unique id.
 
-    The key is the property of D3netUnitExtras, or of the unit's own status.
+    The key is the property of the unit.
     """
 
     name: str
@@ -35,14 +35,13 @@ class D3netNumberDescription(NumberEntityDescription):
     limits: Callable[[D3netUnit], tuple[float, float]]
 
 
-SETPOINT = D3netNumberDescription(
-    key="temp_setpoint",
-    name="Setpoint",
-    # These depend on the unit's current mode
-    limits=lambda unit: unit.setpoint_limits,
-)
-
-EXTRA_SETPOINTS = (
+SETPOINTS = (
+    D3netNumberDescription(
+        key="temp_setpoint",
+        name="Setpoint",
+        # These depend on the unit's current mode
+        limits=lambda unit: unit.setpoint_limits,
+    ),
     D3netNumberDescription(
         key="heating_water_setpoint",
         name="Heating Water Setpoint",
@@ -70,16 +69,12 @@ async def async_setup_entry(
 ) -> None:
     """Initialize all the Number Entities."""
     coordinator = entry.runtime_data
-    entities: list[D3netNumber] = []
-    for unit in coordinator.gateway.units:
-        if unit.has_room_temperature:
-            entities.append(D3netNumber(coordinator, unit, SETPOINT))
-        entities.extend(
-            D3netNumberExtra(coordinator, unit, description)
-            for description in EXTRA_SETPOINTS
-            if unit.supports(description.key)
-        )
-    async_add_entities(entities)
+    async_add_entities(
+        D3netNumber(coordinator, unit, description)
+        for unit in coordinator.gateway.units
+        for description in SETPOINTS
+        if unit.supports(description.key)
+    )
 
 
 class D3netNumber(D3netEntity, NumberEntity):
@@ -114,21 +109,8 @@ class D3netNumber(D3netEntity, NumberEntity):
     @property
     def native_value(self) -> float:
         """Current setpoint."""
-        return getattr(self._unit.status, self.entity_description.key)
+        return self._unit.value(self.entity_description.key)
 
     async def async_set_native_value(self, value: float) -> None:
         """Change the setpoint."""
         await self._async_set(**{self.entity_description.key: value})
-
-
-class D3netNumberExtra(D3netNumber):
-    """Number object for a setpoint that only specialised units have."""
-
-    @property
-    def native_value(self) -> float:
-        """Current setpoint."""
-        return getattr(self._unit.extras.status, self.entity_description.key)
-
-    async def async_set_native_value(self, value: float) -> None:
-        """Change the setpoint."""
-        await self._async_set_extra(**{self.entity_description.key: value})

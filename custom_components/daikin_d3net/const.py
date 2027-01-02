@@ -56,7 +56,6 @@ DEFAULT_UPDATE_INTERVAL = 10
 MIN_UPDATE_INTERVAL = 5
 MAX_UPDATE_INTERVAL = 300
 
-
 # Seconds allowed for testing the connection settings entered in a form. Polling
 # waits for the test, so this has to stay well below UPDATE_TIMEOUT.
 CONNECTION_TEST_TIMEOUT = 10
@@ -90,7 +89,6 @@ MODE_DAIKIN_TEXT = {
     D3netOperationMode.FAN: "Fan",
     D3netOperationMode.HEAT: "Heat",
 }
-MODE_TEXT_DAIKIN = {value: key for key, value in MODE_DAIKIN_TEXT.items()}
 
 ACTION_DAIKIN_HA = {
     D3netOperationMode.HEAT: HVACAction.HEATING,

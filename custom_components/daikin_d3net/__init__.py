@@ -9,9 +9,11 @@ from typing import Any
 from modbus_connection import ModbusError, ModbusSerialParams, ModbusTcpParams
 
 from homeassistant.components.modbus import async_get_unit
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_NAME, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceEntry
 
 from .const import (
     CONF_BAUDRATE,
@@ -86,3 +88,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: D3netConfigEntry) -> boo
 async def async_unload_entry(hass: HomeAssistant, entry: D3netConfigEntry) -> bool:
     """Unload Daikin Modbus entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: D3netConfigEntry, device: DeviceEntry
+) -> bool:
+    """Let the user delete the device of a unit that isn't there any more."""
+    return entry.state is ConfigEntryState.LOADED and not entry.runtime_data.has_device(
+        device
+    )

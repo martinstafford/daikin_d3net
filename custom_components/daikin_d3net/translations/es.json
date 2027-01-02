@@ -1,13 +1,11 @@
 {
     "config": {
         "abort": {
-            "already_configured": "El dispositivo ya está configurado",
             "reconfigure_successful": "La reconfiguración se realizó correctamente"
         },
         "error": {
             "already_configured": "El dispositivo ya está configurado",
             "cannot_connect": "No se pudo conectar",
-            "unknown": "Error inesperado",
             "name_exists": "Otra entrada ya usa este prefijo",
             "device_in_use": "El puerto serie ya está en uso con otros ajustes"
         },

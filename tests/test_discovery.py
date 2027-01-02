@@ -6,18 +6,13 @@ import logging
 from modbus_connection import ModbusError
 import pytest
 
+from conftest import add_unit, unit_bits
 from d3net.gateway import D3netGateway, format_unit_id
-
-
-def _bits(indexes) -> list[int]:
-    """Return the 4 registers that flag the given unit indexes."""
-    value = sum(1 << index for index in indexes)
-    return [value >> shift & 0xFFFF for shift in range(0, 64, 16)]
 
 
 def _discover(fake_client, caplog, connected, errors=()):
     """Run discovery and return the unit IDs found and the warnings logged."""
-    fake_client.set_input(0, [1, *_bits(connected), *_bits(errors)])
+    fake_client.set_input(0, [1, *unit_bits(connected), *unit_bits(errors)])
     gateway = D3netGateway(fake_client)
     with caplog.at_level(logging.WARNING):
         asyncio.run(gateway.async_setup())
@@ -67,3 +62,20 @@ def test_waits_for_the_adapter_to_start(fake_client):
     fake_client.set_input(0, [1, 0b11])
     asyncio.run(gateway.async_setup())
     assert [unit.unit_id for unit in gateway.units] == ["1-00", "1-01"]
+
+
+def test_new_unit_is_noticed_once_the_adapter_is_ready(fake_client):
+    fake_client.set_input(0, [1, 0b1])
+    add_unit(fake_client, 0)
+    gateway = D3netGateway(fake_client)
+    asyncio.run(gateway.async_setup())
+    for system, found in (
+        ([1, 0b01], False),
+        # Restarting, when its registers aren't correct
+        ([0, 0b11], False),
+        ([1, 0b11], True),
+        ([1, 0b11, 0, 0, 0, 0b10], False),
+    ):
+        fake_client.set_input(0, [*system, *[0] * (9 - len(system))])
+        asyncio.run(gateway.async_update())
+        assert gateway.new_unit_found is found

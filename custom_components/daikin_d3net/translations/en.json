@@ -1,13 +1,11 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Device is already configured",
             "reconfigure_successful": "Re-configuration was successful"
         },
         "error": {
             "already_configured": "Device is already configured",
             "cannot_connect": "Failed to connect",
-            "unknown": "Unexpected error",
             "name_exists": "Another entry already has this prefix",
             "device_in_use": "The serial port is already in use with different settings"
         },

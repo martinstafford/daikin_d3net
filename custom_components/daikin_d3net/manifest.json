@@ -6,6 +6,7 @@
   "config_flow": true,
   "dependencies": ["modbus", "usb"],
   "documentation": "https://github.com/martinstafford/daikin_d3net",
+  "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/martinstafford/daikin_d3net/issues",
   "loggers": ["modbus_connection", "tmodbus"],

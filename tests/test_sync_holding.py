@@ -11,30 +11,20 @@ import asyncio
 from modbus_connection import ModbusError
 import pytest
 
-from conftest import regs
+from conftest import CAPABILITY, HOLDING_OFF, HOLDING_ON, STATUS_OFF, STATUS_ON, regs
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
 from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
 
-PROPS = D3netUnit.SYNC_PROPERTIES
-
-# Real registers from a unit before and after being turned off at the wall.
-STATUS_ON = (
-    "0001000000000001 0100001000010010 0000000011110000 "
-    "0000000000000000 0000000011101000 1000000000000000"
-)
-STATUS_OFF = (
-    "0001000000000000 0100001000010010 0000000011110000 "
-    "0000000000000000 0000000011101000 1000000000000000"
-)
-HOLDING_ON = "0001000001100001 0000001000000010 0000000011110000"
-HOLDING_OFF = "0001000001100000 0000001000000010 0000000011110000"
+PROPS = ["power", "fan_direct", "fan_speed", "operating_mode", "temp_setpoint"]
 
 
 def _unit(fake_client, status: str, holding: str) -> D3netUnit:
     fake_client.set_input(2000, regs(status))
     fake_client.set_holding(2000, regs(holding))
     gateway = D3netGateway(fake_client)
-    return D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(status)))
+    return D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(status))
+    )
 
 
 @pytest.mark.parametrize(
@@ -163,7 +153,9 @@ def test_command_during_a_poll_keeps_its_result(shared_gateway):
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, regs(HOLDING_OFF))
     gateway = D3netGateway(shared_gateway.connect().for_unit(1))
-    unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
+    unit = D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(STATUS_OFF))
+    )
 
     async def run():
         await unit.async_update()
@@ -185,4 +177,6 @@ def test_an_interrupted_filter_reset_is_ended(fake_client):
     unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
     fake_client.holding[2001] |= 0xF0
     asyncio.run(unit.async_update())
-    assert not UnitHolding([fake_client.holding[2000 + i] for i in range(3)]).filter_reset
+    assert not UnitHolding(
+        [fake_client.holding[2000 + i] for i in range(3)]
+    ).filter_reset

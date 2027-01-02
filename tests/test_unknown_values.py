@@ -4,13 +4,11 @@ import asyncio
 
 import pytest
 
+from conftest import EVERY_CAPABILITY, ON, add_unit
 from d3net.const import D3netFanDirection, D3netFanSpeed, D3netOperationMode
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
 from d3net.gateway import D3netGateway
 
-CAPABILITY = [0xDD1F, 0x1020, 0x1020]
-# On, cooling, 24.0 setpoint, 23.2 room
-ON = [1, 0x0202, 240, 0, 232, 0]
 FAN = ["fan_direct", "fan_speed"]
 
 
@@ -36,7 +34,7 @@ def test_unknown_status_values_are_none(start, length, value, name):
 
 @pytest.mark.parametrize("value", [0, 6, 7])
 def test_unknown_capability_steps_are_none(value):
-    capability = UnitCapability(list(CAPABILITY))
+    capability = UnitCapability(list(EVERY_CAPABILITY))
     capability._encode_uint(8, 3, value)
     capability._encode_uint(12, 3, value)
     assert capability.fan_direct_steps is None
@@ -75,8 +73,7 @@ def test_one_odd_unit_does_not_stop_the_others(fake_client, start, length, value
     odd = status_with(start, length, value)._registers
     fake_client.set_input(0, [1, 0b11])
     for index, registers in enumerate((odd, ON)):
-        fake_client.set_input(1000 + index * 3, CAPABILITY)
-        fake_client.set_input(2000 + index * 6, registers)
+        add_unit(fake_client, index, EVERY_CAPABILITY, registers)
     gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     asyncio.run(gateway.async_update())
