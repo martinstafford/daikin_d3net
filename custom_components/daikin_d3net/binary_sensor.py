@@ -49,7 +49,7 @@ def _heats_or_cools(unit: D3netUnit) -> bool:
 DEMAND = D3netUnitDescription(
     key="demand",
     name="Demand",
-    value=lambda unit: unit.demand,
+    value=lambda unit: unit.status.demand,
     supported=_heats_or_cools,
 )
 
@@ -265,12 +265,14 @@ class D3netBinarySensorSystemDemand(D3netBinarySensorSystemGroup):
     @property
     def _members(self) -> list[str]:
         """The Demand sensors of the units that are calling."""
-        return [self._member(unit, DEMAND) for unit in self._units if unit.demand]
+        return [
+            self._member(unit, DEMAND) for unit in self._units if unit.status.demand
+        ]
 
     @property
     def is_on(self) -> bool:
         """Whether any unit is calling."""
-        return any(unit.demand for unit in self._units)
+        return any(unit.status.demand for unit in self._units)
 
 
 class D3netBinarySensorSystemFilter(D3netBinarySensorSystemGroup):

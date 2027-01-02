@@ -150,4 +150,4 @@ class D3netSensorUnitsCalling(D3netSystemEntity, SensorEntity):
     @property
     def native_value(self) -> int:
         """Number of units that are calling."""
-        return sum(unit.demand for unit in self._units)
+        return sum(unit.status.demand for unit in self._units)

@@ -49,7 +49,7 @@ def test_demand_needs_the_unit_to_be_on(fake_client, register, demand):
     fake_client.set_input(2000, [register, *ON[1:]])
     gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
-    assert gateway.units[0].demand is demand
+    assert gateway.units[0].status.demand is demand
 
 
 def test_lost_units_include_the_ones_discovery_skipped(fake_client):

@@ -110,7 +110,7 @@ class D3netClimate(D3netEntity, ClimateEntity):
         if status.operating_mode == D3netOperationMode.FAN:
             return HVACAction.FAN
         # Units report cooling or heating even when they aren't calling for it
-        if not self._unit.demand:
+        if not status.demand:
             return HVACAction.IDLE
         if status.operating_mode == D3netOperationMode.DRY:
             return HVACAction.DRYING
