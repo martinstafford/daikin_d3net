@@ -11,6 +11,7 @@ from modbus_connection import (
     IllegalDataAddressError,
     ModbusConnectionError,
     ModbusError,
+    ModbusExceptionError,
     ModbusProtocolError,
     ModbusTimeoutError,
     ModbusUnit,
@@ -308,14 +309,35 @@ class D3netGateway:
             )
 
     async def async_update(self) -> None:
-        """Update the system status, and the status and errors of all units."""
+        """Update the system status, and the status and errors of all units.
+
+        A unit that the adapter doesn't give a valid answer for is marked as not
+        responding, and the others are still read. It fails if the connection
+        does, or a request isn't answered, or no unit gets a valid answer.
+        """
         self._system = await self.async_read(SystemStatus)
         units = [unit for unit in self._units if unit.communicating]
+        failed: dict[D3netUnit, ModbusError] = {}
         for unit in units:
-            await unit.async_update()
-            if unit.extras:
-                await unit.extras.async_update()
-        await self._async_update_errors(units)
+            try:
+                await unit.async_update()
+                if unit.extras:
+                    await unit.extras.async_update()
+            except (ModbusExceptionError, ModbusProtocolError) as ex:
+                failed[unit] = ex
+        if failed and len(failed) == len(units):
+            raise next(iter(failed.values()))
+
+        for unit in units:
+            responding = unit not in failed
+            if unit.responding and not responding:
+                _LOGGER.warning(
+                    "Unit %s is unavailable: %s", unit.unit_id, failed[unit]
+                )
+            elif responding and not unit.responding:
+                _LOGGER.info("Unit %s is available again", unit.unit_id)
+            unit.responding = responding
+        await self._async_update_errors([unit for unit in units if unit.responding])
 
     async def _async_update_errors(self, units: list["D3netUnit"]) -> None:
         """Update the errors of the units that are due.
@@ -561,6 +583,8 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         # The status bit when the errors were last read
         self._errors_normal_operation: bool | None = None
         self._extras: D3netUnitExtras | None = None
+        # Whether the last poll got a valid answer for the unit
+        self.responding = True
 
     @property
     def unit_id(self) -> str:
@@ -581,6 +605,11 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
     def communicating(self) -> bool:
         """Whether the adapter is in contact with the unit."""
         return self._gateway.communicating(self._index)
+
+    @property
+    def available(self) -> bool:
+        """Whether the status is current."""
+        return self.communicating and self.responding
 
     @property
     def errors(self) -> UnitError | None:

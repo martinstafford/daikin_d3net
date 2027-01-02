@@ -42,6 +42,8 @@ RTU over TCP is a serial connection with a `socket://` device. Its parameters ha
 
 `D3netGateway.async_update` reads the system status, then each unit in contact: status, extras if it has any, and errors when they are due.
 
+If the adapter answers for a unit with an error, or with the wrong response twice, only that unit becomes unavailable (`unit.responding`). The poll fails, and every unit with it, if the connection fails, a request isn't answered, or no unit gets a valid answer.
+
 After reading a unit's status it is **copied to the holding registers** if they differ (`_async_sync`). This is what makes the next command work; see [adapter.md](adapter.md#commands-only-act-on-a-change).
 
 When a connected unit isn't known yet, the coordinator schedules a reload, which discovers it. A unit that was removed stays until the user reloads.

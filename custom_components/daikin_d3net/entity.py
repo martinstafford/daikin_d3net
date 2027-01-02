@@ -65,9 +65,10 @@ class D3netEntity(D3netBaseEntity):
     def available(self) -> bool:
         """Whether the state is current.
 
-        The adapter keeps reporting the last state of a unit it has lost contact with.
+        The adapter keeps reporting the last state of a unit it has lost contact
+        with, and can fail to give a valid answer for a unit.
         """
-        return super().available and self._unit.communicating
+        return super().available and self._unit.available
 
     @property
     def _mode_icon(self) -> str:
@@ -110,4 +111,4 @@ class D3netSystemEntity(D3netBaseEntity):
     @property
     def _units(self) -> list[D3netUnit]:
         """The units with a current state."""
-        return [unit for unit in self.coordinator.gateway.units if unit.communicating]
+        return [unit for unit in self.coordinator.gateway.units if unit.available]

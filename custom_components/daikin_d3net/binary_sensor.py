@@ -316,7 +316,7 @@ class D3netBinarySensorSystemProblem(D3netBinarySensorSystemGroup):
             if not unit.communicating:
                 # Its Problem sensor is unavailable
                 sensors.append(self._member(unit, COMMUNICATION))
-            elif unit.errors and unit.errors.severity:
+            elif unit.available and unit.errors and unit.errors.severity:
                 sensors.append(self._member(unit, PROBLEM))
         return sensors
 
