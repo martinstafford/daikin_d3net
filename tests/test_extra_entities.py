@@ -49,6 +49,8 @@ def test_ventilation_unit_has_no_heating_or_cooling_entities(with_entry, units):
     found = _of(with_entry(_states), "1-02")
     assert found.pop("Filter Reset") == "unknown"
     assert found == {
+        # Fan, which has the name of the device
+        "": "on",
         "Power": "on",
         "State": "Ventilation",
         "Ventilation Mode": "Energy Recovery",

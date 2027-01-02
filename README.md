@@ -9,7 +9,7 @@ Developed against a VRV IV-S system, DTA116A51 and Modbus RTU/TCP gateway.
 
 It supports **Modbus TCP** and **Modbus RTU over TCP**, through a network gateway, and **serial Modbus RTU**, through a USB to RS-485 converter. Unfortunately, the DCPA01 is not supported and no documentation is available.
 
-Enumerates units attached to DIII-Net bus, provides Climate entities for each.
+Enumerates units attached to DIII-Net bus, provides Climate entities for each, or Fan entities for ventilation units.
 
 Entities are named after their device. When you rename a device, such as Daikin 1-00 to Lounge, entities that are added later use the new name too.
 
@@ -34,7 +34,7 @@ Some units have more than an ordinary indoor unit. These entities are only added
 - **Heating Water Setpoint** and **Cooling Water Setpoint**, for the water leaving a hydrobox, heating or applied unit.
 - **Hot Water Setpoint**, **Hot Water Reheat** and **Hot Water Requested**, for stored hot water. The adapter doesn't report the limits of the setpoint, and changes one that the unit doesn't allow to the nearest it does.
 - **Low Noise**, to run more quietly.
-- **Ventilation Mode** and **Ventilation Rate**, for a VAM ventilation unit. Ventilation units don't have the entities for heating and cooling, such as Climate.
+- **Fan**, **Ventilation Mode** and **Ventilation Rate**, for a VAM ventilation unit. Fan has the name of the unit, and controls everything in one: on and off, the rate as a speed of 50% (low) or 100% (high), and the mode as a preset. Ventilation units don't have the entities for heating and cooling, such as Climate.
 
 Applied units don't report a room temperature or setpoint, so they don't have those entities. They are recognised by not reporting any limits for the setpoint.
 

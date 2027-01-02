@@ -16,9 +16,13 @@ Choices that look like mistakes, or go against a Home Assistant guideline, but a
 
 **The system's groups only contain the units that are affected now**, and so change with each poll. They contained every unit at first, which looked as if units without a problem had one.
 
-**Ventilation units have no Climate entity.** They have no temperature or setpoint. Ventilation Mode and Ventilation Rate control them.
+**Ventilation units have no Climate entity.** They have no temperature or setpoint. They have a Fan entity instead, next to Ventilation Mode and Ventilation Rate.
 
-**A setting can have more than one entity**, such as Climate and the Mode, Fan Speed and Power entities. They are for dashboards and automations that use one setting.
+**Fan shows a speed and a preset at once.** In many fans a preset replaces the speed, but a ventilation unit's rate and mode don't depend on each other. Setting a speed turns on the unit, as the speed is 0 when it is off. Setting a preset doesn't.
+
+**Stored hot water has no Water Heater entity.** The design guide (4P642495-1A) has no register for the tank's temperature, and none to turn hot water on or off. The unit's power is only for space heating and cooling. Reheat isn't an on/off control either: [Daikin's manual for a hydrobox](https://www.daikin.ie/content/dam/document-library/operation-manuals/ac/vrv/hxhd-a8/HXHD-A8_OM_4PEN404572-1_2015_04_Operation%20Manuals_English.pdf) says it keeps the tank between limits of its own, while storage heats it to the setpoint separately. So the entity could say off while the tank is heated. Reconsider if registers from a real unit show a tank temperature.
+
+**A setting can have more than one entity**, such as Climate and the Mode, Fan Speed and Power entities, or Fan and the Ventilation ones. They are for dashboards and automations that use one setting.
 
 **Cool/Heat Master, Defrost or Hot Start, Forced Off and the errors are on units, not on the system.** The adapter reports them per unit. There can be several masters, and defrost shares its bit with hot start of the unit itself. To show something for the whole system, add a group and keep the unit's entity.
 

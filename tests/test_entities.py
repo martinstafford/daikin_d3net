@@ -9,7 +9,8 @@ pytest.importorskip("homeassistant")
 from custom_components.daikin_d3net import PLATFORMS  # noqa: E402
 from ha_helpers import entities_of  # noqa: E402
 
-# The property each platform's entities get their state from
+# The property each platform's entities get their state from. Fan is only for
+# ventilation units, and is in test_fan.py.
 STATE = {
     "binary_sensor": "is_on",
     "button": None,
@@ -21,7 +22,11 @@ STATE = {
 }
 
 
-@pytest.mark.parametrize("platform", PLATFORMS)
+def test_every_platform_is_covered():
+    assert {*STATE, "fan"} == set(PLATFORMS)
+
+
+@pytest.mark.parametrize("platform", STATE)
 def test_platform_sets_up_entities_with_a_state(platform, coordinator):
     entities = entities_of(platform, coordinator)
     devices = {entity.device_info["name"] for entity in entities}
