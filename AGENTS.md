@@ -1,6 +1,6 @@
 # Daikin DIII-Net integration for Home Assistant
 
-@docs/README.md
+Start with the maintainer documentation: @docs/README.md
 
 Read the guide in `docs/` that its table gives for the task before changing code, and update it in the same change when it no longer matches.
 
