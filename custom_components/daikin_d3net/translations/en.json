@@ -7,7 +7,8 @@
         "error": {
             "already_configured": "Device is already configured",
             "cannot_connect": "Failed to connect",
-            "unknown": "Unexpected error"
+            "unknown": "Unexpected error",
+            "name_exists": "Another entry already has this prefix"
         },
         "step": {
             "user": {
@@ -46,8 +47,89 @@
         }
     },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "Filter Warning"
+            },
+            "hot_water_requested": {
+                "name": "Hot Water Requested"
+            },
+            "forced_off": {
+                "name": "Forced Off"
+            },
+            "demand": {
+                "name": "Demand"
+            },
+            "defrost_or_hot_start": {
+                "name": "Defrost or Hot Start"
+            },
+            "fan_running": {
+                "name": "Fan Running"
+            },
+            "heater": {
+                "name": "Heater"
+            },
+            "problem": {
+                "name": "Problem"
+            },
+            "communication": {
+                "name": "Communication"
+            },
+            "adapter_ready": {
+                "name": "Adapter Ready"
+            },
+            "other_controller": {
+                "name": "Other Controller Present"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "Filter Reset"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "Setpoint"
+            },
+            "heating_water_setpoint": {
+                "name": "Heating Water Setpoint"
+            },
+            "cooling_water_setpoint": {
+                "name": "Cooling Water Setpoint"
+            },
+            "hot_water_setpoint": {
+                "name": "Hot Water Setpoint"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "Mode"
+            },
+            "fan_speed": {
+                "name": "Fan Speed"
+            },
+            "fan_direction": {
+                "name": "Fan Direction"
+            },
+            "ventilation_mode": {
+                "name": "Ventilation Mode"
+            },
+            "ventilation_rate": {
+                "name": "Ventilation Rate"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "Temperature"
+            },
+            "state": {
+                "name": "State"
+            },
+            "error_code": {
+                "name": "Error Code"
+            },
             "error_description": {
+                "name": "Error Description",
                 "state": {
                     "none": "No error",
                     "a0": "External protection device activated",
@@ -222,11 +304,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "Cool/Heat Master",
                 "state": {
                     "undecided": "Not decided",
                     "slave": "Slave",
                     "master": "Master"
                 }
+            },
+            "units_calling": {
+                "name": "Units Calling"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "Power"
+            },
+            "hot_water_reheat": {
+                "name": "Hot Water Reheat"
+            },
+            "low_noise": {
+                "name": "Low Noise"
             }
         }
     }

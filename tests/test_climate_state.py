@@ -53,7 +53,6 @@ def test_a_mode_without_an_equivalent_is_unknown(coordinator, mode):  # noqa: F8
     set_status(unit, mode=mode)
     climate = _entities("climate", coordinator)[0]
     assert climate.hvac_mode is None
-    assert climate.icon
     assert climate.min_temp < climate.max_temp
     for platform, name, state in (
         ("select", "Mode", "current_option"),
@@ -75,25 +74,25 @@ def test_unknown_fan_values_are_unknown(coordinator):  # noqa: F811
     climate = _entities("climate", coordinator)[0]
     assert climate.fan_mode is None
     assert climate.swing_mode is None
-    selects = {e._attr_name: e for e in _entities("select", coordinator) if e._unit is unit}
-    assert selects["Fan Speed"].current_option is None
-    assert selects["Fan Direction"].current_option is None
+    selects = {e.translation_key: e for e in _entities("select", coordinator) if e._unit is unit}
+    assert selects["fan_speed"].current_option is None
+    assert selects["fan_direction"].current_option is None
 
 
 @pytest.mark.parametrize("steps", [0, D3netFanDirectionCapability.Fixed.value, 7])
 def test_no_direction_to_select(coordinator, steps):  # noqa: F811
     unit = coordinator.gateway.units[0]
     unit.capabilities._encode_uint(8, 3, steps)
-    names = {e._attr_name for e in _entities("select", coordinator) if e._unit is unit}
-    assert names == {"Mode", "Fan Speed"}
+    names = {e.translation_key for e in _entities("select", coordinator) if e._unit is unit}
+    assert names == {"mode", "fan_speed"}
     assert len(_entities("climate", coordinator)) == 2
 
 
 def test_unknown_fan_speed_steps_leave_out_the_fan_speed(coordinator):  # noqa: F811
     unit = coordinator.gateway.units[0]
     unit.capabilities._encode_uint(12, 3, 7)
-    names = {e._attr_name for e in _entities("select", coordinator) if e._unit is unit}
-    assert names == {"Mode", "Fan Direction"}
+    names = {e.translation_key for e in _entities("select", coordinator) if e._unit is unit}
+    assert names == {"mode", "fan_direction"}
     assert len(_entities("climate", coordinator)) == 2
 
 

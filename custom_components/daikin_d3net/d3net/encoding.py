@@ -1,8 +1,8 @@
 """Daikin DIII-Net Modbus data structures."""
 
+from enum import Enum
 import logging
 import time
-from enum import Enum
 from typing import Self
 
 from .const import (

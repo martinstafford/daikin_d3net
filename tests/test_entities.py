@@ -35,6 +35,11 @@ def coordinator(fake_client):
         fake_client.set_input(1000 + index * 3, [0xDD1F, 0x1020, 0x1020])
         # On, cooling, 24.0 setpoint, 23.2 room
         fake_client.set_input(2000 + index * 6, [1, 0x0202, 240, 0, 232, 0])
+    return stand_in(fake_client)
+
+
+def stand_in(fake_client):
+    """Return a stand-in coordinator for the units of a gateway."""
     gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     asyncio.run(gateway.async_update())
@@ -75,12 +80,12 @@ def test_unique_ids_do_not_clash(coordinator):
 def test_filter_warning_is_listed_with_the_sensors(coordinator):
     # Home Assistant lists entities with a category separately
     categories = {
-        entity.name: entity.entity_category
+        entity.translation_key: entity.entity_category
         for entity in _entities("binary_sensor", coordinator)
         if entity.unique_id.startswith("Daikin 1-02 ")
     }
-    assert categories["Filter Warning"] is None
-    assert categories["Problem"] == "diagnostic"
+    assert categories["filter_warning"] is None
+    assert categories["problem"] == "diagnostic"
 
 
 def test_config_flow_imports():

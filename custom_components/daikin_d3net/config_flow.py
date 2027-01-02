@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections.abc import Mapping
 from contextlib import nullcontext
+import logging
 from typing import Any
 
+from modbus_connection import ModbusError
 import voluptuous as vol
+
 from homeassistant.components.modbus import async_get_temporary_unit
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -28,7 +30,6 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-from modbus_connection import ModbusError
 
 from . import modbus_params
 from .const import (

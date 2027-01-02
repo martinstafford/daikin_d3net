@@ -1,6 +1,7 @@
+"""Daikin Modbus Switch Entities."""
+
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.switch import (
@@ -8,31 +9,31 @@ from homeassistant.components.switch import (
     SwitchEntity,
     SwitchEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .__init__ import D3netCoordinator
+from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
-_LOGGER = logging.getLogger(__name__)
+# The gateway makes its requests one at a time
+PARALLEL_UPDATES = 0
 
 
 # The key is the property of D3netUnitExtras
 EXTRA_SWITCHES = (
-    SwitchEntityDescription(
-        key="reheat", name="Hot Water Reheat", icon="mdi:water-boiler"
-    ),
-    SwitchEntityDescription(key="low_noise", name="Low Noise", icon="mdi:volume-low"),
+    SwitchEntityDescription(key="reheat", name="Hot Water Reheat"),
+    SwitchEntityDescription(key="low_noise", name="Low Noise"),
 )
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: D3netConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Initialize all the Climate Entities."""
-    coordinator: D3netCoordinator = entry.runtime_data
+    """Initialize all the Switch Entities."""
+    coordinator = entry.runtime_data
     entities = []
     for unit in coordinator.gateway.units:
         entities.append(D3netSwitchPower(coordinator, unit))
@@ -45,14 +46,12 @@ async def async_setup_entry(
 
 
 class D3netSwitchPower(D3netEntity, SwitchEntity):
-    """Binary Sensor object for filter cleaning alter."""
+    """Switch object for the power of a unit."""
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
-        self._set_name("Power")
+        """Initialize custom properties for this switch."""
+        super().__init__(coordinator, unit, "Power")
         self._attr_device_class = SwitchDeviceClass.SWITCH
-        self._attr_icon = "mdi:power-standby"
 
     @property
     def is_on(self) -> bool:
@@ -78,9 +77,8 @@ class D3netSwitchExtra(D3netEntity, SwitchEntity):
         description: SwitchEntityDescription,
     ) -> None:
         """Initialize custom properties for this switch."""
-        super().__init__(coordinator, unit)
+        super().__init__(coordinator, unit, description.name)
         self.entity_description = description
-        self._set_name(description.name)
 
     @property
     def is_on(self) -> bool:

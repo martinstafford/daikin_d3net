@@ -265,11 +265,11 @@ def test_reconfigure_during_a_poll_does_not_overlap(
         async with home_assistant(tmp_path) as hass:
             entry = await add_entry(hass, "Daikin", OLD)
             form = await open_form(hass, entry)
-            built = len(shared_gateway.connections)
 
             shared_gateway.hold = UnitStatus.ADDRESS
             poll = asyncio.create_task(entry.runtime_data.async_refresh())
             await shared_gateway.held.wait()
+            built = len(shared_gateway.connections)
             submitting = asyncio.create_task(submit(hass, form, NEW))
             await asyncio.sleep(0.05)
             # The connection test is waiting for the read

@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from typing import Any
 
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from modbus_connection import ModbusError
 
-from . import D3netCoordinator
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
+
+from .coordinator import D3netCoordinator
 from .d3net.gateway import D3netUnit
 
 
@@ -20,21 +21,26 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
     # Home Assistant puts the device's current name in front of the entity's
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize the entity for a unit."""
+    def __init__(
+        self, coordinator: D3netCoordinator, unit: D3netUnit, name: str | None
+    ) -> None:
+        """Initialize the entity for a unit. The main entity of a unit has no name.
+
+        The unique id has the original device name and this English name. It
+        must not change, as it is how Home Assistant recognises the entity. The
+        name that is shown comes from the translations, and the icon from
+        icons.json. Their key is this name in lower case with underscores.
+        """
         super().__init__(coordinator, context=unit)
         self._unit = unit
         self._unit_name: str = coordinator.device_name(unit)
-        self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
-
-    def _set_name(self, name: str | None) -> None:
-        """Set the name and unique id. The main entity of a unit has no name.
-
-        The unique id has the original device name, and must not change, as it
-        is how Home Assistant recognises the entity.
-        """
-        self._attr_name = name
-        self._attr_unique_id = f"{self._unit_name} {name}" if name else self._unit_name
+        self._attr_device_info = coordinator.device_info(unit)
+        if name is None:
+            self._attr_name = None
+            self._attr_unique_id = self._unit_name
+        else:
+            self._attr_translation_key = slugify(name)
+            self._attr_unique_id = f"{self._unit_name} {name}"
 
     def _error(self, ex: ModbusError) -> HomeAssistantError:
         """Return the error for a failed command, naming the device and entity."""
@@ -78,10 +84,10 @@ class D3netSystemEntity(CoordinatorEntity[D3netCoordinator]):
 
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: D3netCoordinator, key: str, name: str) -> None:
+    def __init__(self, coordinator: D3netCoordinator, key: str) -> None:
         """Initialize the entity. The key has to be unique in its platform."""
         super().__init__(coordinator)
-        self._attr_name = name
+        self._attr_translation_key = key
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
         self._attr_device_info = coordinator.system_device_info
 

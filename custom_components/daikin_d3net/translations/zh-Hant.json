@@ -7,7 +7,8 @@
         "error": {
             "already_configured": "裝置已設定完成",
             "cannot_connect": "連線失敗",
-            "unknown": "未預期錯誤"
+            "unknown": "未預期錯誤",
+            "name_exists": "此前綴已被其他項目使用"
         },
         "step": {
             "user": {
@@ -46,8 +47,89 @@
         }
     },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "濾網警告"
+            },
+            "hot_water_requested": {
+                "name": "熱水請求"
+            },
+            "forced_off": {
+                "name": "強制關閉"
+            },
+            "demand": {
+                "name": "需求"
+            },
+            "defrost_or_hot_start": {
+                "name": "除霜或熱啟動"
+            },
+            "fan_running": {
+                "name": "風扇運轉"
+            },
+            "heater": {
+                "name": "加熱器"
+            },
+            "problem": {
+                "name": "問題"
+            },
+            "communication": {
+                "name": "通訊"
+            },
+            "adapter_ready": {
+                "name": "轉接器就緒"
+            },
+            "other_controller": {
+                "name": "存在其他控制器"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "重設濾網"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "設定溫度"
+            },
+            "heating_water_setpoint": {
+                "name": "暖氣水溫設定"
+            },
+            "cooling_water_setpoint": {
+                "name": "冷氣水溫設定"
+            },
+            "hot_water_setpoint": {
+                "name": "熱水溫度設定"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "模式"
+            },
+            "fan_speed": {
+                "name": "風速"
+            },
+            "fan_direction": {
+                "name": "風向"
+            },
+            "ventilation_mode": {
+                "name": "換氣模式"
+            },
+            "ventilation_rate": {
+                "name": "換氣量"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "溫度"
+            },
+            "state": {
+                "name": "狀態"
+            },
+            "error_code": {
+                "name": "錯誤代碼"
+            },
             "error_description": {
+                "name": "錯誤說明",
                 "state": {
                     "none": "無故障",
                     "a0": "外部保護裝置動作",
@@ -222,11 +304,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "冷氣/暖氣主機",
                 "state": {
                     "undecided": "未決定",
                     "slave": "從機",
                     "master": "主機"
                 }
+            },
+            "units_calling": {
+                "name": "有需求的機組"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "電源"
+            },
+            "hot_water_reheat": {
+                "name": "熱水再加熱"
+            },
+            "low_noise": {
+                "name": "低噪音"
             }
         }
     }

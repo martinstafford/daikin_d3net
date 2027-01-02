@@ -1,10 +1,10 @@
 """Daikin DIII-NET Interface Gateway."""
 
 import asyncio
-import logging
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+import logging
+import time
 from typing import Any
 
 from modbus_connection import (

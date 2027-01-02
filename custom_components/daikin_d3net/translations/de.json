@@ -7,7 +7,8 @@
         "error": {
             "already_configured": "Das Gerät ist bereits eingerichtet",
             "cannot_connect": "Verbindung fehlgeschlagen",
-            "unknown": "Unerwarteter Fehler"
+            "unknown": "Unerwarteter Fehler",
+            "name_exists": "Dieses Präfix wird bereits von einem anderen Eintrag verwendet"
         },
         "step": {
             "user": {
@@ -46,8 +47,89 @@
         }
     },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "Filterwarnung"
+            },
+            "hot_water_requested": {
+                "name": "Warmwasser angefordert"
+            },
+            "forced_off": {
+                "name": "Zwangsabschaltung"
+            },
+            "demand": {
+                "name": "Bedarf"
+            },
+            "defrost_or_hot_start": {
+                "name": "Abtauen oder Warmstart"
+            },
+            "fan_running": {
+                "name": "Ventilator läuft"
+            },
+            "heater": {
+                "name": "Heizung"
+            },
+            "problem": {
+                "name": "Problem"
+            },
+            "communication": {
+                "name": "Kommunikation"
+            },
+            "adapter_ready": {
+                "name": "Adapter bereit"
+            },
+            "other_controller": {
+                "name": "Andere Steuerung vorhanden"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "Filter zurücksetzen"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "Sollwert"
+            },
+            "heating_water_setpoint": {
+                "name": "Heizwasser-Sollwert"
+            },
+            "cooling_water_setpoint": {
+                "name": "Kühlwasser-Sollwert"
+            },
+            "hot_water_setpoint": {
+                "name": "Warmwasser-Sollwert"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "Modus"
+            },
+            "fan_speed": {
+                "name": "Ventilatorstufe"
+            },
+            "fan_direction": {
+                "name": "Luftrichtung"
+            },
+            "ventilation_mode": {
+                "name": "Lüftungsmodus"
+            },
+            "ventilation_rate": {
+                "name": "Lüftungsstufe"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "Temperatur"
+            },
+            "state": {
+                "name": "Zustand"
+            },
+            "error_code": {
+                "name": "Fehlercode"
+            },
             "error_description": {
+                "name": "Fehlerbeschreibung",
                 "state": {
                     "none": "Kein Fehler",
                     "a0": "Externe Schutzvorrichtung ausgelöst",
@@ -222,11 +304,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "Kühl-/Heiz-Master",
                 "state": {
                     "undecided": "Nicht festgelegt",
                     "slave": "Slave",
                     "master": "Master"
                 }
+            },
+            "units_calling": {
+                "name": "Anfordernde Geräte"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "Ein/Aus"
+            },
+            "hot_water_reheat": {
+                "name": "Warmwasser-Nachheizung"
+            },
+            "low_noise": {
+                "name": "Geräuscharm"
             }
         }
     }

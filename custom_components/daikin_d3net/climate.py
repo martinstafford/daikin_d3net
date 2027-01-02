@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 from homeassistant.components.climate import (
@@ -12,12 +11,10 @@ from homeassistant.components.climate import (
     HVACAction,
     HVACMode,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .__init__ import D3netCoordinator
 from .const import (
     ACTION_DAIKIN_HA,
     FANSPEED_DAIKIN_HA,
@@ -25,23 +22,26 @@ from .const import (
     FANSPEEDCAPABILITY_DAIKIN_HA,
     MODE_DAIKIN_HA,
     MODE_HA_DAIKIN,
-    OPERATION_MODE_ICONS,
     SWINGMODE_DAIKIN_HA,
     SWINGMODE_HA_DAIKIN,
     SWINGMODECAPABILITY_DAIKIN_HA,
 )
+from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.encoding import D3netOperationMode
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
-_LOGGER = logging.getLogger(__name__)
+# The gateway makes its requests one at a time
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: D3netConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Initialize all the Climate Entities."""
-    coordinator: D3netCoordinator = entry.runtime_data
+    coordinator = entry.runtime_data
     entities = [
         D3netClimate(coordinator, unit)
         for unit in coordinator.gateway.units
@@ -54,11 +54,12 @@ class D3netClimate(D3netEntity, ClimateEntity):
     """Daikin Modbus Climate Entity."""
 
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    # For the icons of its modes, as it has no name of its own
+    _attr_translation_key = "unit"
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Daikin Modbus Climate Entity Initialization."""
-        super().__init__(coordinator, unit)
-        self._set_name(None)
+        super().__init__(coordinator, unit, None)
 
         self._attr_supported_features: ClimateEntityFeature = (
             ClimateEntityFeature.TURN_ON
@@ -92,13 +93,6 @@ class D3netClimate(D3netEntity, ClimateEntity):
                 if mode in unit.capabilities.modes
             ),
         ]
-
-    @property
-    def icon(self) -> str:
-        """Icon for setpoint."""
-        if not self._unit.status.power:
-            return "mdi:power-standby"
-        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
 
     @property
     def max_temp(self) -> float:

@@ -117,7 +117,8 @@ def test_update_from_names_with_the_original_prefix(tmp_path, unit):
 
     def old_name(self):
         if isinstance(self, D3netSystemEntity):
-            return f"{self.coordinator.system_name} {self._attr_name}"
+            name = self.translation_key.replace("_", " ").title()
+            return f"{self.coordinator.system_name} {name}"
         return self._attr_unique_id
 
     async def step(hass, entry):

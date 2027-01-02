@@ -7,7 +7,8 @@
         "error": {
             "already_configured": "El dispositivo ya está configurado",
             "cannot_connect": "No se pudo conectar",
-            "unknown": "Error inesperado"
+            "unknown": "Error inesperado",
+            "name_exists": "Otra entrada ya usa este prefijo"
         },
         "step": {
             "user": {
@@ -46,8 +47,89 @@
         }
     },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "Aviso de filtro"
+            },
+            "hot_water_requested": {
+                "name": "Agua caliente solicitada"
+            },
+            "forced_off": {
+                "name": "Apagado forzado"
+            },
+            "demand": {
+                "name": "Demanda"
+            },
+            "defrost_or_hot_start": {
+                "name": "Desescarche o arranque en caliente"
+            },
+            "fan_running": {
+                "name": "Ventilador en marcha"
+            },
+            "heater": {
+                "name": "Calefactor"
+            },
+            "problem": {
+                "name": "Problema"
+            },
+            "communication": {
+                "name": "Comunicación"
+            },
+            "adapter_ready": {
+                "name": "Adaptador listo"
+            },
+            "other_controller": {
+                "name": "Otro controlador presente"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "Restablecer filtro"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "Consigna"
+            },
+            "heating_water_setpoint": {
+                "name": "Consigna de agua de calefacción"
+            },
+            "cooling_water_setpoint": {
+                "name": "Consigna de agua de refrigeración"
+            },
+            "hot_water_setpoint": {
+                "name": "Consigna de agua caliente"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "Modo"
+            },
+            "fan_speed": {
+                "name": "Velocidad del ventilador"
+            },
+            "fan_direction": {
+                "name": "Dirección del aire"
+            },
+            "ventilation_mode": {
+                "name": "Modo de ventilación"
+            },
+            "ventilation_rate": {
+                "name": "Caudal de ventilación"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "Temperatura"
+            },
+            "state": {
+                "name": "Estado"
+            },
+            "error_code": {
+                "name": "Código de error"
+            },
             "error_description": {
+                "name": "Descripción del error",
                 "state": {
                     "none": "Sin errores",
                     "a0": "Dispositivo de protección externo activado",
@@ -222,11 +304,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "Maestro frío/calor",
                 "state": {
                     "undecided": "Sin definir",
                     "slave": "Esclavo",
                     "master": "Maestro"
                 }
+            },
+            "units_calling": {
+                "name": "Unidades con demanda"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "Encendido"
+            },
+            "hot_water_reheat": {
+                "name": "Recalentamiento de agua caliente"
+            },
+            "low_noise": {
+                "name": "Bajo ruido"
             }
         }
     }

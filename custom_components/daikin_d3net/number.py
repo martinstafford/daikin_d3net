@@ -1,122 +1,134 @@
+"""Daikin Modbus Number Entities."""
+
 from __future__ import annotations
 
-import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 
-from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.components.number import (
+    NumberDeviceClass,
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+)
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .__init__ import D3netCoordinator
+from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
-_LOGGER = logging.getLogger(__name__)
+# The gateway makes its requests one at a time
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class D3netNumberDescription(NumberEntityDescription):
+    """Description of a setpoint. The name is part of its unique id.
+
+    The key is the property of D3netUnitExtras, or of the unit's own status.
+    """
+
+    name: str
+    native_step: float = 0.1
+    limits: Callable[[D3netUnit], tuple[float, float]]
+
+
+SETPOINT = D3netNumberDescription(
+    key="temp_setpoint",
+    name="Setpoint",
+    # These depend on the unit's current mode
+    limits=lambda unit: unit.setpoint_limits,
+)
+
+EXTRA_SETPOINTS = (
+    D3netNumberDescription(
+        key="heating_water_setpoint",
+        name="Heating Water Setpoint",
+        limits=lambda unit: unit.extras.capabilities.heating_water_limits,
+    ),
+    D3netNumberDescription(
+        key="cooling_water_setpoint",
+        name="Cooling Water Setpoint",
+        limits=lambda unit: unit.extras.capabilities.cooling_water_limits,
+    ),
+    D3netNumberDescription(
+        key="storage_setpoint",
+        name="Hot Water Setpoint",
+        native_step=1,
+        # The adapter doesn't report the unit's limits, but keeps to them itself
+        limits=lambda unit: (30, 80),
+    ),
+)
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: D3netConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Initialize all the Climate Entities."""
-    coordinator: D3netCoordinator = entry.runtime_data
-    entities = []
+    """Initialize all the Number Entities."""
+    coordinator = entry.runtime_data
+    entities: list[D3netNumber] = []
     for unit in coordinator.gateway.units:
         if not unit.is_ventilation:
-            entities.append(D3netNumberSetpoint(coordinator, unit))
+            entities.append(D3netNumber(coordinator, unit, SETPOINT))
         entities.extend(
-            D3netNumberWaterSetpoint(coordinator, unit, name)
-            for name in ("heating_water", "cooling_water")
-            if unit.supports(f"{name}_setpoint")
+            D3netNumberExtra(coordinator, unit, description)
+            for description in EXTRA_SETPOINTS
+            if unit.supports(description.key)
         )
-        if unit.supports("storage_setpoint"):
-            entities.append(D3netNumberStorageSetpoint(coordinator, unit))
     async_add_entities(entities)
 
 
-class D3netNumberSetpoint(D3netEntity, NumberEntity):
-    """Binary Sensor object for filter cleaning alter."""
+class D3netNumber(D3netEntity, NumberEntity):
+    """Number object for a setpoint."""
 
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
-        self._attr_device_class = NumberDeviceClass.TEMPERATURE
-        self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-        self._attr_mode = NumberMode.BOX
-        self._attr_icon = "mdi:thermometer-check"
-        self._set_name("Setpoint")
-        self._attr_native_step = 0.1
+    entity_description: D3netNumberDescription
+
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_mode = NumberMode.BOX
+
+    def __init__(
+        self,
+        coordinator: D3netCoordinator,
+        unit: D3netUnit,
+        description: D3netNumberDescription,
+    ) -> None:
+        """Initialize the setpoint from its description."""
+        super().__init__(coordinator, unit, description.name)
+        self.entity_description = description
 
     @property
     def native_min_value(self) -> float:
-        """Lowest setpoint for the unit's current mode."""
-        return self._unit.setpoint_limits[0]
+        """Lowest setpoint."""
+        return self.entity_description.limits(self._unit)[0]
 
     @property
     def native_max_value(self) -> float:
-        """Highest setpoint for the unit's current mode."""
-        return self._unit.setpoint_limits[1]
+        """Highest setpoint."""
+        return self.entity_description.limits(self._unit)[1]
 
     @property
     def native_value(self) -> float:
-        """Setpoint temperature in the room."""
-        return self._unit.status.temp_setpoint
+        """Current setpoint."""
+        return getattr(self._unit.status, self.entity_description.key)
 
     async def async_set_native_value(self, value: float) -> None:
-        """Update the current value."""
-        await self._async_set(temp_setpoint=value)
+        """Change the setpoint."""
+        await self._async_set(**{self.entity_description.key: value})
 
 
-class D3netNumberWaterSetpoint(D3netEntity, NumberEntity):
-    """Number object for a leaving water setpoint, for heating or cooling."""
-
-    def __init__(
-        self, coordinator: D3netCoordinator, unit: D3netUnit, name: str
-    ) -> None:
-        """Initialize custom properties for heating_water or cooling_water."""
-        super().__init__(coordinator, unit)
-        self._property = f"{name}_setpoint"
-        self._attr_device_class = NumberDeviceClass.TEMPERATURE
-        self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-        self._attr_mode = NumberMode.BOX
-        self._attr_icon = "mdi:thermometer-water"
-        self._set_name(f"{name.replace('_', ' ').title()} Setpoint")
-        self._attr_native_step = 0.1
-        self._attr_native_min_value, self._attr_native_max_value = getattr(
-            unit.extras.capabilities, f"{name}_limits"
-        )
+class D3netNumberExtra(D3netNumber):
+    """Number object for a setpoint that only specialised units have."""
 
     @property
     def native_value(self) -> float:
-        """Setpoint of the water leaving the unit."""
-        return getattr(self._unit.extras.status, self._property)
+        """Current setpoint."""
+        return getattr(self._unit.extras.status, self.entity_description.key)
 
     async def async_set_native_value(self, value: float) -> None:
-        """Update the current value."""
-        await self._async_set_extra(**{self._property: value})
-
-
-class D3netNumberStorageSetpoint(D3netEntity, NumberEntity):
-    """Number object for the stored hot water setpoint."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize custom properties for this setpoint."""
-        super().__init__(coordinator, unit)
-        self._attr_device_class = NumberDeviceClass.TEMPERATURE
-        self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-        self._attr_mode = NumberMode.BOX
-        self._attr_icon = "mdi:water-thermometer"
-        self._set_name("Hot Water Setpoint")
-        self._attr_native_step = 1
-        # The adapter doesn't report the unit's limits, but keeps to them itself
-        self._attr_native_min_value = 30
-        self._attr_native_max_value = 80
-
-    @property
-    def native_value(self) -> int:
-        """Setpoint of the stored hot water."""
-        return self._unit.extras.status.storage_setpoint
-
-    async def async_set_native_value(self, value: float) -> None:
-        """Update the current value."""
-        await self._async_set_extra(storage_setpoint=value)
+        """Change the setpoint."""
+        await self._async_set_extra(**{self.entity_description.key: value})
