@@ -48,8 +48,7 @@ class D3netSensorTemperature(D3netEntity, SensorEntity):
         super().__init__(coordinator, unit)
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-        self._attr_name = self._unit_name + " Temperature"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Temperature")
         self._attr_suggested_display_precision = 1
 
     @property
@@ -69,8 +68,7 @@ class D3netSensorState(D3netEntity, SensorEntity):
             [VENTILATION] if unit.is_ventilation else list(MODE_HA_TEXT.values())
         )
         self._attr_options.append("Off")
-        self._attr_name = self._unit_name + " State"
-        self._attr_unique_id = self._attr_name
+        self._set_name("State")
 
     @property
     def native_value(self) -> str:
@@ -95,8 +93,7 @@ class D3netSensorErrorCode(D3netEntity, SensorEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Error Code"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Error Code")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
         self._attr_icon = "mdi:alert-circle-outline"
 
@@ -119,8 +116,7 @@ class D3netSensorErrorDescription(D3netEntity, SensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_translation_key = "error_description"
-        self._attr_name = self._unit_name + " Error Description"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Error Description")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
         self._attr_icon = "mdi:alert-circle-outline"
 
@@ -140,8 +136,7 @@ class D3netSensorCoolHeatMaster(D3netEntity, SensorEntity):
         self._attr_device_class = SensorDeviceClass.ENUM
         self._attr_options = [state.name.lower() for state in D3netCoolHeatMaster]
         self._attr_translation_key = "cool_heat_master"
-        self._attr_name = self._unit_name + " Cool/Heat Master"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Cool/Heat Master")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
         self._attr_icon = "mdi:sun-snowflake-variant"
 

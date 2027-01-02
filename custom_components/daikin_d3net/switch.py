@@ -58,8 +58,7 @@ class D3netSwitchPower(D3netEntity, SwitchEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Power"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Power")
         self._attr_device_class = SwitchDeviceClass.SWITCH
         self._attr_icon = "mdi:power-standby"
 
@@ -91,8 +90,7 @@ class D3netSwitchExtra(D3netEntity, SwitchEntity):
         """Initialize custom properties for this switch."""
         super().__init__(coordinator, unit)
         self.entity_description = description
-        self._attr_name = f"{self._unit_name} {description.name}"
-        self._attr_unique_id = self._attr_name
+        self._set_name(description.name)
 
     @property
     def is_on(self) -> bool:

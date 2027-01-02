@@ -17,12 +17,32 @@ from .d3net.gateway import D3netUnit
 class D3netEntity(CoordinatorEntity[D3netCoordinator]):
     """Base for all entities belonging to a Daikin unit."""
 
+    # Home Assistant puts the device's current name in front of the entity's
+    _attr_has_entity_name = True
+
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize the entity for a unit."""
         super().__init__(coordinator, context=unit)
         self._unit = unit
         self._unit_name: str = coordinator.device_name(unit)
         self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
+
+    def _set_name(self, name: str | None) -> None:
+        """Set the name and unique id. The main entity of a unit has no name.
+
+        The unique id has the original device name, and must not change, as it
+        is how Home Assistant recognises the entity.
+        """
+        self._attr_name = name
+        self._attr_unique_id = f"{self._unit_name} {name}" if name else self._unit_name
+
+    def _error(self, ex: ConnectionError) -> HomeAssistantError:
+        """Return the error for a failed command, naming the device and entity."""
+        device = self.device_entry
+        name = (device and (device.name_by_user or device.name)) or self._unit_name
+        if self.name:
+            name = f"{name} {self.name}"
+        return HomeAssistantError(f"{name}: {ex}")
 
     @property
     def available(self) -> bool:
@@ -44,7 +64,7 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
             yield self._unit
             await self._unit.async_write_commit()
         except ConnectionError as ex:
-            raise HomeAssistantError(f"{self.name}: {ex}") from ex
+            raise self._error(ex) from ex
         self.async_write_ha_state()
 
     async def _async_set_extra(self, name: str, value: Any) -> None:
@@ -52,17 +72,19 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
         try:
             await self._unit.extras.async_set(name, value)
         except ConnectionError as ex:
-            raise HomeAssistantError(f"{self.name}: {ex}") from ex
+            raise self._error(ex) from ex
         self.async_write_ha_state()
 
 
 class D3netSystemEntity(CoordinatorEntity[D3netCoordinator]):
     """Base for the entities of the adapter and all its units together."""
 
+    _attr_has_entity_name = True
+
     def __init__(self, coordinator: D3netCoordinator, key: str, name: str) -> None:
         """Initialize the entity. The key has to be unique in its platform."""
         super().__init__(coordinator)
-        self._attr_name = f"{coordinator.system_name} {name}"
+        self._attr_name = name
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
         self._attr_device_info = coordinator.system_device_info
 

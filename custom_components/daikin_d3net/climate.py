@@ -84,8 +84,7 @@ class D3netClimate(D3netEntity, ClimateEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Daikin Modbus Climate Entity Initialization."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name
-        self._attr_unique_id = self._attr_name
+        self._set_name(None)
 
         self._attr_supported_features: ClimateEntityFeature = (
             ClimateEntityFeature.TURN_ON

@@ -75,8 +75,9 @@ def test_unique_ids_do_not_clash(coordinator):
 def test_filter_warning_is_listed_with_the_sensors(coordinator):
     # Home Assistant lists entities with a category separately
     categories = {
-        entity.name.removeprefix("Daikin 1-02 "): entity.entity_category
+        entity.name: entity.entity_category
         for entity in _entities("binary_sensor", coordinator)
+        if entity.unique_id.startswith("Daikin 1-02 ")
     }
     assert categories["Filter Warning"] is None
     assert categories["Problem"] == "diagnostic"

@@ -105,8 +105,7 @@ class D3netBinarySensorFilter(D3netEntity, BinarySensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
-        self._attr_name = self._unit_name + " Filter Warning"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Filter Warning")
 
     @property
     def is_on(self) -> bool:
@@ -126,8 +125,7 @@ class D3netBinarySensorProblem(D3netEntity, BinarySensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
-        self._attr_name = self._unit_name + " Problem"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Problem")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
@@ -157,8 +155,7 @@ class D3netBinarySensorCommunication(D3netEntity, BinarySensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-        self._attr_name = self._unit_name + " Communication"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Communication")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
@@ -178,8 +175,7 @@ class D3netBinarySensorForcedOff(D3netEntity, BinarySensorEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Forced Off"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Forced Off")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
         self._attr_icon = "mdi:power-off"
 
@@ -203,8 +199,7 @@ class D3netBinarySensorStatus(D3netEntity, BinarySensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self.entity_description = description
-        self._attr_name = f"{self._unit_name} {description.name}"
-        self._attr_unique_id = self._attr_name
+        self._set_name(description.name)
 
     @property
     def is_on(self) -> bool:
