@@ -75,6 +75,14 @@ def format_unit_id(index: int) -> str:
     return f"{index // 16 + 1}-{index % 16:02d}"
 
 
+def _describe(registers: type[InputBase], index: int) -> str:
+    """Name what is read or written, for the log."""
+    address = registers.address(index)
+    if registers is SystemStatus:
+        return f"address {address}"
+    return f"unit {format_unit_id(index)} (address {address})"
+
+
 class D3netGateway:
     """Daikin DIII-NET Interface Gateway."""
 
@@ -174,8 +182,12 @@ class D3netGateway:
             await self._async_reconnect()
             yield
 
-    async def _async_request[T](self, request: Callable[[], Awaitable[T]]) -> T:
+    async def _async_request[T](
+        self, name: str, request: Callable[[], Awaitable[T]]
+    ) -> T:
         """Send a request, and repeat it if it wasn't answered properly.
+
+        Its name is for the log, as the errors don't say which unit it was for.
 
         Writes can be repeated too, as writing the same values again changes
         nothing. An error that the adapter answers with isn't repeated.
@@ -206,14 +218,18 @@ class D3netGateway:
                     error = ex
                 except ModbusConnectionError as ex:
                     error = ex
+                except ModbusError as ex:
+                    _LOGGER.debug("Failed to %s: %s", name, ex)
+                    raise
                 # Nothing is gained by trying again at once to reach a gateway
                 # that can't be connected to
                 reached = connected or self._modbus.connected
                 if not retries or not (
                     reached or isinstance(error, ModbusProtocolError)
                 ):
+                    _LOGGER.debug("Failed to %s: %s", name, error)
                     raise error
-                _LOGGER.debug("Repeating a request: %s", error)
+                _LOGGER.debug("Failed to %s, trying again: %s", name, error)
                 retries -= 1
                 await asyncio.sleep(RETRY_DELAY)
 
@@ -347,7 +363,8 @@ class D3netGateway:
         )
         decoded = decoder(
             await self._async_request(
-                lambda: read(decoder.address(index), decoder.COUNT)
+                f"read {_describe(decoder, index)}",
+                lambda: read(decoder.address(index), decoder.COUNT),
             )
         )
         _LOGGER.debug("Read %02i %s", index, decoded)
@@ -363,18 +380,20 @@ class D3netGateway:
         """
         if not holding.dirty:
             return
-        _LOGGER.debug("Write %02i %s", index, holding)
+        target = _describe(type(holding), index)
         # Space out writes to the same unit
         wait = holding.writeDelay(WRITE_INTERVAL)
         if wait > 0:
-            _LOGGER.debug("Write %02i waiting %.2f s", index, wait)
+            _LOGGER.debug("Write to %s waiting %.2f s", target, wait)
             await asyncio.sleep(wait)
         await self._async_request(
+            f"write to {target}",
             lambda: self._modbus.write_registers(
                 holding.address(index), holding.registers
-            )
+            ),
         )
         holding.written(timestamp)
+        _LOGGER.debug("Wrote to %s: %s", target, holding)
 
 
 class D3netRegisters[S: InputBase, H: HoldingBase]:
@@ -442,7 +461,11 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
                 await self._async_sync()
             except ModbusError as ex:
                 # Status was read fine. The next poll or command tries again.
-                _LOGGER.debug("Holding %02i sync failed: %s", self._index, ex)
+                _LOGGER.debug(
+                    "%s holding registers not synced: %s",
+                    format_unit_id(self._index),
+                    ex,
+                )
 
     async def async_set(self, **changes: Any) -> None:
         """Send a command to change properties, together.
