@@ -1,0 +1,45 @@
+# Decisions
+
+Choices that look like mistakes, or go against a Home Assistant guideline, but are deliberate. Don't change them as part of a cleanup. If one really needs to change, ask the maintainer first.
+
+## Entities
+
+**Icons are set in code (`ENTITY_ICONS`), not in `icons.json`.** Icons in `icons.json` aren't part of the entity's state, and the maintainer's cards and templates use them from there. They were moved once and had to be put back.
+
+**Options of selects are capitalised English (`Cool`, `Energy Recovery`).** The guideline is lower case keys with translations. Existing automations use these texts.
+
+**Climate shows Daikin's auto as `heat_cool`.** Home Assistant's `auto` is for modes where the user can't set the temperature. It was `auto` up to v2.0.1. The Mode and State entities still say Auto.
+
+**A setting can have more than one entity**, such as Climate and the Mode, Fan Speed and Power entities. They are for dashboards and automations that use one setting.
+
+**Cool/Heat Master, Defrost or Hot Start, Forced Off and the errors are on units, not on the system.** The adapter reports them per unit. There can be several masters, and defrost shares its bit with hot start of the unit itself. To show something for the whole system, add a group and keep the unit's entity.
+
+**Error Description's state is the code in lower case**, such as `c7`. Translations turn it into the meaning. A code without one is shown as it is.
+
+## Connection and polling
+
+**We don't depend on `pymodbus`, or manage a connection.** Home Assistant does, so that integrations can share a gateway. Don't add a client or a lock for the connection.
+
+**Errors of a failed sync are only logged at debug level.** The status was read correctly, and the next poll tries again.
+
+**Errors are read less often than the status**, and a failure pauses them for every unit. An adapter that doesn't answer them mustn't use up the time for a poll.
+
+**Writes that change nothing aren't logged.** It happens for every unit in every poll.
+
+**`CONNECTION_TEST_TIMEOUT` is short.** Polls wait while a form tests its settings, so it has to stay well below `UPDATE_TIMEOUT`.
+
+## Settings
+
+**A network slave ID can be up to 247, but a serial one only up to 15.** The adapter's switches go to 15. A network gateway could translate the address.
+
+**Changing the speed or parity of a serial port changes it for every entry on that port.** They are on the same line. A port can't be open twice with different settings, so all of them are unloaded for the test, and get their old settings back if it fails.
+
+**The entity prefix can't be changed.** Unique ids are made from it. See [Identity](architecture.md#identity).
+
+## Not done
+
+These were considered and left out:
+
+- Forcing every unit off centrally, and locking wall controllers. They only work when there is no other central controller on the bus.
+- Reading several units in one request, to shorten a poll.
+- Using `UpdateFailedUnreachable`. It isn't in the oldest Home Assistant that is supported.
