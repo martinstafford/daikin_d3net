@@ -25,4 +25,4 @@ A Home Assistant custom integration, installed through HACS, for Daikin's DTA116
 
 ## Keeping this up to date
 
-`CLAUDE.md` in the top folder loads this page into every Claude Code session, so keep it short. Change these files in the same pull request as the code they describe. They name constants rather than repeat their values, so look those up in the code. If a file here disagrees with the code, check which one is right before relying on either.
+`AGENTS.md` in the top folder points AI agents to this page, and Claude Code loads it into every session, so keep it short. Change these files in the same pull request as the code they describe. They name constants rather than repeat their values, so look those up in the code. If a file here disagrees with the code, check which one is right before relying on either.
