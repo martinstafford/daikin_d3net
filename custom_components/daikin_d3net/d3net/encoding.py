@@ -579,8 +579,8 @@ class UnitHolding(_UnitControl, HoldingBase):
         would be sent an old value of the unknown one. It is also off for a unit
         without a fan to control (4P642495-1A p34).
 
-        Also ends a filter reset, as the filter sign would never appear again
-        if one was left on by a failure part way through it.
+        Also ends a filter reset, which is only turned on by its command. The
+        filter sign would never appear again if it was left on.
         """
         self.filter_reset = False
         unknown = {
