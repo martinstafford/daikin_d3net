@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -42,6 +43,14 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
             await self._unit.async_write_prepare()
             yield self._unit
             await self._unit.async_write_commit()
+        except ConnectionError as ex:
+            raise HomeAssistantError(f"{self.name}: {ex}") from ex
+        self.async_write_ha_state()
+
+    async def _async_set_extra(self, name: str, value: Any) -> None:
+        """Change a property that only specialised units have."""
+        try:
+            await self._unit.extras.async_set(name, value)
         except ConnectionError as ex:
             raise HomeAssistantError(f"{self.name}: {ex}") from ex
         self.async_write_ha_state()

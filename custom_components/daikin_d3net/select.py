@@ -19,7 +19,11 @@ from .const import (
     MODE_TEXT_HA,
     OPERATION_MODE_ICONS,
 )
-from .d3net.const import D3netFanDirection
+from .d3net.const import (
+    D3netFanDirection,
+    D3netVentilationMode,
+    D3netVentilationRate,
+)
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
@@ -33,7 +37,12 @@ async def async_setup_entry(
     coordinator: D3netCoordinator = entry.runtime_data
     entities = []
     for unit in coordinator.gateway.units:
-        entities.append(D3netSelectMode(coordinator, unit))
+        if not unit.is_ventilation:
+            entities.append(D3netSelectMode(coordinator, unit))
+        if unit.supports("ventilation_mode"):
+            entities.append(D3netSelectVentilationMode(coordinator, unit))
+        if unit.has_ventilation_rate:
+            entities.append(D3netSelectVentilationRate(coordinator, unit))
         if unit.capabilities.fan_speed_capable:
             entities.append(D3netSelectFanSpeed(coordinator, unit))
         if unit.capabilities.fan_direct_capable:
@@ -116,3 +125,54 @@ class D3netSelectFanDirection(D3netEntity, SelectEntity):
         """Change the Fan Direction."""
         async with self._async_write() as unit:
             unit.status.fan_direct = D3netFanDirection[option.capitalize()]
+
+
+def _option(value: D3netVentilationMode | D3netVentilationRate) -> str:
+    """Return the option for a value, such as Energy Recovery."""
+    return value.name.replace("_", " ").title()
+
+
+class D3netSelectVentilationMode(D3netEntity, SelectEntity):
+    """Ventilation Mode Select Entity, for a ventilation unit."""
+
+    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
+        """Initialize custom properties for the Ventilation Mode selector."""
+        super().__init__(coordinator, unit)
+        self._attr_name = self._unit_name + " Ventilation Mode"
+        self._attr_unique_id = self._attr_name
+        self._attr_options = [_option(mode) for mode in D3netVentilationMode]
+        self._attr_icon = "mdi:hvac"
+
+    @property
+    def current_option(self) -> str | None:
+        """Current Ventilation Mode."""
+        mode = self._unit.extras.status.ventilation_mode
+        return None if mode is None else _option(mode)
+
+    async def async_select_option(self, option: str) -> None:
+        """Change the Ventilation Mode."""
+        mode = D3netVentilationMode[option.replace(" ", "_").upper()]
+        await self._async_set_extra("ventilation_mode", mode)
+
+
+class D3netSelectVentilationRate(D3netEntity, SelectEntity):
+    """Ventilation Rate Select Entity, for a ventilation unit."""
+
+    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
+        """Initialize custom properties for the Ventilation Rate selector."""
+        super().__init__(coordinator, unit)
+        self._attr_name = self._unit_name + " Ventilation Rate"
+        self._attr_unique_id = self._attr_name
+        self._attr_options = [_option(rate) for rate in D3netVentilationRate]
+        self._attr_icon = "mdi:fan"
+
+    @property
+    def current_option(self) -> str | None:
+        """Current Ventilation Rate."""
+        rate = self._unit.status.ventilation_rate
+        return None if rate is None else _option(rate)
+
+    async def async_select_option(self, option: str) -> None:
+        """Change the Ventilation Rate."""
+        async with self._async_write() as unit:
+            unit.status.ventilation_rate = D3netVentilationRate[option.upper()]

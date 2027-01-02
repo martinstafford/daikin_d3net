@@ -7,7 +7,7 @@ Home Assistant custom component to integrate with the Daikin DTA116A51 DIII-Net/
 
 Developed against a VRV IV-S system, DTA116A51 and Modbus RTU/TCP gateway. 
 
-It currently supports communication over **Modbus TCP** and **Modbus RTU** over TCP. No current support for hot water functions. Unfortunately, the DCPA01 is not supported and no documentation is available.
+It currently supports communication over **Modbus TCP** and **Modbus RTU** over TCP. Unfortunately, the DCPA01 is not supported and no documentation is available.
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
@@ -18,6 +18,17 @@ As well as its controls and temperature, each unit has:
 - **Demand**, on when the unit is calling for heating or cooling.
 - **Defrost or Hot Start**, on during either. The adapter doesn't say which.
 - **Fan Running**, **Heater** and **Cool/Heat Master**, as diagnostic entities. Only the cool/heat master can change the system between cooling and heating.
+
+### Specialised units
+
+Some units have more than an ordinary indoor unit. These entities are only added for units that report the function:
+
+- **Heating Water Setpoint** and **Cooling Water Setpoint**, for the water leaving a hydrobox, heating or applied unit.
+- **Hot Water Setpoint**, **Hot Water Reheat** and **Hot Water Requested**, for stored hot water. The adapter doesn't report the limits of the setpoint, and changes one that the unit doesn't allow to the nearest it does.
+- **Low Noise**, to run more quietly.
+- **Ventilation Mode** and **Ventilation Rate**, for a VAM ventilation unit. Ventilation units don't have the entities for heating and cooling, such as Climate.
+
+What a unit supports is checked when the integration starts, so reload it after changing your units. These follow Daikin's design guide, but haven't been tested with real units. Please report how they work with yours.
 
 ### System
 

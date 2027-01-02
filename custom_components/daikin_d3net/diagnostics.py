@@ -18,13 +18,20 @@ TO_REDACT = {CONF_HOST, "unique_id"}
 
 def _unit_diagnostics(unit: D3netUnit) -> dict[str, Any]:
     """Return a unit's registers in the format of the debug log."""
-    return {
+    diagnostics = {
         "unit_id": unit.unit_id,
         "capabilities": str(unit.capabilities),
         "status": str(unit.status),
         "holding": str(unit.holding) if unit.holding else None,
         "errors": str(unit.errors) if unit.errors else None,
     }
+    if extras := unit.extras:
+        diagnostics["extras"] = {
+            "capabilities": str(extras.capabilities) if extras.capabilities else None,
+            "status": str(extras.status),
+            "holding": str(extras.holding) if extras.holding else None,
+        }
+    return diagnostics
 
 
 async def async_get_config_entry_diagnostics(

@@ -38,7 +38,11 @@ async def async_setup_entry(
 ) -> None:
     """Initialize all the Climate Entities."""
     coordinator: D3netCoordinator = entry.runtime_data
-    entities = [D3netClimate(coordinator, unit) for unit in coordinator.gateway.units]
+    entities = [
+        D3netClimate(coordinator, unit)
+        for unit in coordinator.gateway.units
+        if not unit.is_ventilation
+    ]
     async_add_entities(entities)
 
 
