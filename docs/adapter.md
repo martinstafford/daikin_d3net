@@ -96,7 +96,7 @@ Only ordinary units have been tested on real hardware.
 - **Late responses.** An RTU response doesn't say what it answers. After a request that was given up on, the connection is dropped first, or the late response could be taken for another unit's.
 - **Normal operation bit.** The specification says it is off during an error, but units have been seen running well with it off. Only a *change* of it is used, to read errors early.
 - **Fan running bit.** It was off in registers captured from a unit that was cooling, so don't work out other states from it. See [Demand, Fan Running and Heater](#demand-fan-running-and-heater).
-- **Fan speed is slow to come back.** The adapter appears to update it only about once a minute, while power and the setpoint show much sooner. On a DTA116A51 on 2 January 2027 it took from 11 seconds to nearly a minute, which `REPORT_TIMEOUT` has to be longer than. Only one unit was measured, and only its fan speed. Users can change it in the options. The lowest value allowed, `MIN_REPORT_TIMEOUT`, is a guess.
+- **Fan speed is slow to come back.** The adapter appears to update it only about once a minute, while power and the setpoint show much sooner. On a DTA116A51 on 2 January 2027 it took from 11 seconds to nearly a minute, and on the maintainer's adapter between 55 and 65 seconds the one time it was measured. `REPORT_TIMEOUT` has to be longer than that. Setpoints there were reported by the next poll, 3 to 10 seconds after the command. Other properties haven't been measured. Users can change it in the options. The lowest value allowed, `MIN_REPORT_TIMEOUT`, is a guess.
 - **Gateways that mix up clients.** Some network gateways send one connection the responses of another. Within one Home Assistant the connection is shared, and the connection test pauses polling (`async_paused`) where two could overlap. Nothing protects against a second Home Assistant, or another program, on the same gateway. It happened with a development copy: the log filled with unknown or unexpected responses, setup failed at times, and one unit was given another's fan speed, as the other's status was taken for its own and copied to its holding registers.
 
 ## Not confirmed on real hardware
@@ -124,7 +124,7 @@ For units that share a wall controller, DCM014A51 (pp24-25) says to send command
 
 ### Reading a unit right after a command
 
-Up to v2.1.5 polls skipped a unit for 35 seconds after a command. Now they read it and copy its status, apart from the pending properties. If a unit briefly reports something wrong in another property while it changes, that is sent back to it. This hasn't been seen, but only a simulated adapter has been tried. The debug log has how long each property took to be reported.
+Up to v2.1.5 polls skipped a unit for 35 seconds after a command. Now they read it and copy its status, apart from the pending properties. If a unit briefly reports something wrong in another property while it changes, that is sent back to it. It didn't happen in a log of 2 January 2027, with six setpoint changes and one of the fan speed on unit 1-02 while it was cooling. Three of the setpoints were within two seconds. Power, the mode, the fan direction and a filter reset weren't in it, so they are still to be checked. The debug log has how long each property took to be reported.
 
 ### Demand, Fan Running and Heater
 
