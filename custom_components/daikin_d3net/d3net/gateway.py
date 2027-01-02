@@ -37,8 +37,12 @@ THROTTLE_DELAY = 0.025
 # Seconds before we read from a unit after writing to it, unless the gateway is
 # given another value.
 # This is how long we don't care what manual changes are made on the panel and we'll overwrite them.
-# The fan speed change takes a long time to propagate back to the modbus gateway so needs to be this high.
+# The fan can take longer than this to be reported, see FAN_REPORT.
 CACHE_WRITE = 35
+# Seconds allowed for a unit to report a fan command, before we believe what it
+# reports instead. The DTA116A51 appears to update the fan speed only about once
+# a minute. On a real unit it has taken from 11 seconds to nearly a minute.
+FAN_REPORT = 75
 # Seconds before we reload error information, or try again after failing to
 CACHE_ERROR = 60
 # Seconds to wait for a connection, and for the response to each request.
@@ -437,9 +441,9 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
                     "Read %02i skipped on read-after-write delay", self._index
                 )
                 return
-            self._status = await self._gateway.async_read(
-                type(self._status), self._index
-            )
+            status = await self._gateway.async_read(type(self._status), self._index)
+            self._keep_commands(status)
+            self._status = status
             try:
                 if self._holding is None:
                     await self._async_read_holding()
@@ -447,6 +451,9 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
             except ModbusError as ex:
                 # Status was read fine. The next poll or command tries again.
                 _LOGGER.debug("Holding %02i sync failed: %s", self._index, ex)
+
+    def _keep_commands(self, status: S) -> None:
+        """Put commands that the unit hasn't had time to report in a new status."""
 
     async def async_set(self, **changes: Any) -> None:
         """Send a command to change properties, together.
@@ -462,7 +469,11 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
                 setattr(status, name, value)
             self._holding.sync(status, self._properties)
             await self._async_write()
+            self._commanded(status)
             self._status = status
+
+    def _commanded(self, status: S) -> None:
+        """Note what a command that was just sent changes the status to."""
 
     async def _async_prepare(self) -> None:
         """Make sure that the holding registers match the status before a command."""
@@ -565,6 +576,8 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         # The status bit when the errors were last read
         self._errors_normal_operation: bool | None = None
         self._extras: D3netUnitExtras | None = None
+        # Time of the last fan command, until the unit reports it
+        self._fan_changed: float | None = None
 
     @property
     def unit_id(self) -> str:
@@ -636,6 +649,39 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
             await self._extras.async_set(**changes)
         else:
             await super().async_set(**changes)
+
+    def _fan(self, status: UnitStatus) -> dict[str, Any]:
+        """The fan properties of a status that can be set."""
+        return {
+            name: getattr(status, name)
+            for name in self._properties
+            if name in UnitHolding.FAN_PROPERTIES
+        }
+
+    def _commanded(self, status: UnitStatus) -> None:
+        """Start the wait for the unit to report the fan, if the command changes it."""
+        if self._fan(status) != self._fan(self._status):
+            self._fan_changed = time.perf_counter()
+
+    def _keep_commands(self, status: UnitStatus) -> None:
+        """Keep the fan as it was set until the unit reports it, or for FAN_REPORT.
+
+        It can be reported later than everything else. Copying the old values to
+        the holding registers would undo the command.
+        """
+        if self._fan_changed is None:
+            return
+        fan = self._fan(self._status)
+        if (
+            self._fan(status) == fan
+            or time.perf_counter() - self._fan_changed >= FAN_REPORT
+        ):
+            self._fan_changed = None
+            return
+        _LOGGER.debug("%s hasn't reported the fan command yet", self.unit_id)
+        for name, value in fan.items():
+            if value is not None:
+                setattr(status, name, value)
 
     async def async_reset_filter(self) -> None:
         """Reset the filter sign.

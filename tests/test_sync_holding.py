@@ -12,8 +12,15 @@ from modbus_connection import ModbusError
 import pytest
 
 from conftest import CAPABILITY, HOLDING_OFF, HOLDING_ON, STATUS_OFF, STATUS_ON, regs
+from d3net.const import D3netFanDirection, D3netFanSpeed
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
-from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit, FilterResetError
+from d3net.gateway import (
+    CACHE_WRITE,
+    FAN_REPORT,
+    D3netGateway,
+    D3netUnit,
+    FilterResetError,
+)
 
 PROPS = ["power", "fan_direct", "fan_speed", "operating_mode", "temp_setpoint"]
 
@@ -335,3 +342,125 @@ def test_filter_reset_is_refused_in_auto_mode(fake_client):
     with pytest.raises(FilterResetError):
         asyncio.run(unit.async_reset_filter())
     assert not any(UnitHolding(v).filter_reset for _, v in _writes(fake_client))
+
+
+def _status(**changes) -> UnitStatus:
+    """What the adapter reports for the unit that is on, with some changes."""
+    status = UnitStatus(regs(STATUS_ON))
+    for name, value in changes.items():
+        setattr(status, name, value)
+    return status
+
+
+async def _poll(unit, fake_client, seconds: float, **reported):
+    """Poll a unit that reports these values, this long after the last poll."""
+    unit.holding._timeWrite -= seconds
+    unit.holding._timeRead -= seconds
+    if unit._fan_changed is not None:
+        unit._fan_changed -= seconds
+    fake_client.set_input(2000, _status(**reported)._registers)
+    await unit.async_update()
+
+
+def _held_speed(fake_client) -> D3netFanSpeed:
+    """Fan speed in the adapter's holding registers."""
+    return UnitHolding([fake_client.holding[2000 + i] for i in range(3)]).fan_speed
+
+
+def test_fan_command_is_kept_until_the_unit_reports_it(fake_client):
+    """The adapter can take longer than CACHE_WRITE to report a new fan speed.
+
+    The next poll then used to copy the old one back, which undid the command.
+    Everything else the unit reports is still used.
+    """
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    old = unit.status.fan_speed
+
+    async def run():
+        await unit.async_set(fan_speed=D3netFanSpeed.High)
+        await _poll(unit, fake_client, CACHE_WRITE + 1, temp_setpoint=21)
+        assert unit.status.fan_speed is D3netFanSpeed.High
+        assert unit.status.temp_setpoint == 21
+        assert _held_speed(fake_client) is D3netFanSpeed.High
+
+        # Once it is reported, a change at the wall is seen straight away
+        await _poll(unit, fake_client, 10, fan_speed=D3netFanSpeed.High)
+        await _poll(unit, fake_client, 10, fan_speed=old)
+        assert unit.status.fan_speed is old
+        assert _held_speed(fake_client) is old
+
+    assert old is not D3netFanSpeed.High
+    asyncio.run(run())
+
+
+def test_fan_command_the_unit_never_reports_is_given_up_on(fake_client):
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    old = unit.status.fan_speed
+
+    async def run():
+        await unit.async_set(fan_speed=D3netFanSpeed.High)
+        await _poll(unit, fake_client, FAN_REPORT + 1)
+
+    asyncio.run(run())
+    assert unit.status.fan_speed is old
+    assert _held_speed(fake_client) is old
+
+
+def test_fan_direction_command_is_kept_too(fake_client):
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    new = next(d for d in D3netFanDirection if d is not unit.status.fan_direct)
+
+    async def run():
+        await unit.async_set(fan_direct=new)
+        await _poll(unit, fake_client, CACHE_WRITE + 1)
+
+    asyncio.run(run())
+    assert unit.status.fan_direct is new
+
+
+def test_other_commands_do_not_end_or_extend_the_wait_for_the_fan(fake_client):
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    old = unit.status.fan_speed
+
+    async def run():
+        await unit.async_set(fan_speed=D3netFanSpeed.High)
+        await _poll(unit, fake_client, 30)
+        await unit.async_set(temp_setpoint=22)
+        await _poll(unit, fake_client, CACHE_WRITE + 1, temp_setpoint=22)
+        assert unit.status.fan_speed is D3netFanSpeed.High
+        await _poll(unit, fake_client, 10, temp_setpoint=22)
+        assert unit.status.fan_speed is old
+
+    asyncio.run(run())
+
+
+def test_other_commands_do_not_hold_the_fan(fake_client):
+    """A fan change at the wall is seen on the first poll after one."""
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+
+    async def run():
+        await unit.async_set(temp_setpoint=22, fan_speed=unit.status.fan_speed)
+        await _poll(
+            unit,
+            fake_client,
+            CACHE_WRITE + 1,
+            temp_setpoint=22,
+            fan_speed=D3netFanSpeed.High,
+        )
+
+    asyncio.run(run())
+    assert unit.status.fan_speed is D3netFanSpeed.High
+
+
+def test_failed_fan_command_is_not_kept(fake_client):
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    old = unit.status.fan_speed
+    asyncio.run(unit.async_update())
+
+    fake_client.fail_writes = True
+    with pytest.raises(ModbusError):
+        asyncio.run(unit.async_set(fan_speed=D3netFanSpeed.High))
+    fake_client.fail_writes = False
+
+    asyncio.run(unit.async_update())
+    assert unit.status.fan_speed is old
