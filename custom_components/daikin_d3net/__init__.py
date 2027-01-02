@@ -82,7 +82,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.runtime_data = D3netCoordinator(hass, gateway, entry)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except ConnectionError as ex:
-        raise ConfigEntryNotReady(f"Unable to connect to {host}:{port}") from ex
+        raise ConfigEntryNotReady(str(ex)) from ex
     else:
         return True
 

@@ -54,6 +54,11 @@ READ_RETRIES = 1
 READ_RETRY_DELAY = 0.5
 
 
+def format_unit_id(index: int) -> str:
+    """Return the Daikin unit ID, such as 1-07, for a unit index."""
+    return f"{index // 16 + 1}-{index % 16:02d}"
+
+
 class D3netGateway:
     """Daikin DIII-NET Interface Gateway."""
 
@@ -177,19 +182,33 @@ class D3netGateway:
                 system_decoder.other_device_exists,
             )
 
+            skipped: list[str] = []
             for index, connected in enumerate(system_decoder.units_connected):
-                if connected and not system_decoder.units_error[index]:
-                    capabilities: UnitCapability = await self._async_read(
-                        UnitCapability, index
-                    )
-                    status: UnitStatus = await self._async_read(UnitStatus, index)
-                    unit = D3netUnit(self, index, capabilities, status)
-                    self._units.append(unit)
+                if not connected:
+                    continue
+                if system_decoder.units_error[index]:
+                    skipped.append(format_unit_id(index))
+                    continue
+                capabilities: UnitCapability = await self._async_read(
+                    UnitCapability, index
+                )
+                status: UnitStatus = await self._async_read(UnitStatus, index)
+                unit = D3netUnit(self, index, capabilities, status)
+                self._units.append(unit)
 
-            _LOGGER.info(
-                "Discovered %s units",
-                len(self._units),
-            )
+            # Logged once discovery has succeeded, so that failed attempts
+            # don't repeat it.
+            if skipped:
+                _LOGGER.warning(
+                    "Skipped units the Daikin gateway reports a communication "
+                    "error for: %s. They won't be available until units are "
+                    "discovered again",
+                    ", ".join(skipped),
+                )
+            if self._units:
+                _LOGGER.info("Discovered %s units", len(self._units))
+            else:
+                _LOGGER.warning("Discovered no usable units on the Daikin gateway")
 
     async def async_read(self, Decoder: type[InputBase], index: int = 0) -> InputBase:
         """Load registers and return a decode object."""
@@ -329,7 +348,7 @@ class D3netUnit:
     @property
     def unit_id(self) -> str:
         """Return the Daikin unit ID."""
-        return f"{int(self._index/16+1)}-{self._index % 16:02d}"
+        return format_unit_id(self._index)
 
     @property
     def capabilities(self) -> UnitCapability:
