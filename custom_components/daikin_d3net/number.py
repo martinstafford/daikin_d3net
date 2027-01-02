@@ -44,8 +44,7 @@ class D3netNumberSetpoint(D3netEntity, NumberEntity):
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
         self._attr_mode = NumberMode.BOX
         self._attr_icon = "mdi:thermometer-check"
-        self._attr_name = self._unit_name + " Setpoint"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Setpoint")
         self._attr_native_step = 0.1
 
     @property
@@ -82,8 +81,7 @@ class D3netNumberWaterSetpoint(D3netEntity, NumberEntity):
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
         self._attr_mode = NumberMode.BOX
         self._attr_icon = "mdi:thermometer-water"
-        self._attr_name = f"{self._unit_name} {name.replace('_', ' ').title()} Setpoint"
-        self._attr_unique_id = self._attr_name
+        self._set_name(f"{name.replace('_', ' ').title()} Setpoint")
         self._attr_native_step = 0.1
         self._attr_native_min_value, self._attr_native_max_value = getattr(
             unit.extras.capabilities, f"{name}_limits"
@@ -109,8 +107,7 @@ class D3netNumberStorageSetpoint(D3netEntity, NumberEntity):
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
         self._attr_mode = NumberMode.BOX
         self._attr_icon = "mdi:water-thermometer"
-        self._attr_name = self._unit_name + " Hot Water Setpoint"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Hot Water Setpoint")
         self._attr_native_step = 1
         # The adapter doesn't report the unit's limits, but keeps to them itself
         self._attr_native_min_value = 30

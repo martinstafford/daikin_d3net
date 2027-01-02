@@ -33,8 +33,7 @@ class D3netButtonFilter(D3netEntity, ButtonEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_device_class = ButtonDeviceClass.UPDATE
-        self._attr_name = self._unit_name + " Filter Reset"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Filter Reset")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property

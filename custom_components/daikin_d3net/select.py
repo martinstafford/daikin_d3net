@@ -57,8 +57,7 @@ class D3netSelectMode(D3netEntity, SelectEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties the mode selector."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Mode"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Mode")
         self._attr_options = [MODE_HA_TEXT[name] for name in MODE_HA_TEXT]
 
     @property
@@ -83,8 +82,7 @@ class D3netSelectFanSpeed(D3netEntity, SelectEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for the Fan Speed selector."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Fan Speed"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Fan Speed")
         self._attr_options = []
         for step in FANSPEEDCAPABILITY_DAIKIN_HA[unit.capabilities.fan_speed_steps]:
             self._attr_options.append(step.title())
@@ -107,8 +105,7 @@ class D3netSelectFanDirection(D3netEntity, SelectEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for the Fan Direction selector."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Fan Direction"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Fan Direction")
         self._attr_options = []
         for step in FANDIRECTIONCAPABILITY_DAIKIN_HA[
             unit.capabilities.fan_direct_steps
@@ -138,8 +135,7 @@ class D3netSelectVentilationMode(D3netEntity, SelectEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for the Ventilation Mode selector."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Ventilation Mode"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Ventilation Mode")
         self._attr_options = [_option(mode) for mode in D3netVentilationMode]
         self._attr_icon = "mdi:hvac"
 
@@ -161,8 +157,7 @@ class D3netSelectVentilationRate(D3netEntity, SelectEntity):
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for the Ventilation Rate selector."""
         super().__init__(coordinator, unit)
-        self._attr_name = self._unit_name + " Ventilation Rate"
-        self._attr_unique_id = self._attr_name
+        self._set_name("Ventilation Rate")
         self._attr_options = [_option(rate) for rate in D3netVentilationRate]
         self._attr_icon = "mdi:fan"
 

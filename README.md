@@ -11,6 +11,8 @@ It currently supports communication over **Modbus TCP** and **Modbus RTU** over 
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
+Entities are named after their device. When you rename a device, such as Daikin 1-00 to Lounge, entities that are added later use the new name too.
+
 ### Unit status
 
 As well as its controls and temperature, each unit has:
