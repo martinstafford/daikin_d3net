@@ -42,7 +42,6 @@
             },
             "reconfigure": {
                 "title": "大金轉接器現在如何連接？",
-                "description": "實體前綴無法變更。",
                 "menu_options": {
                     "reconfigure_network": "網路閘道器",
                     "reconfigure_serial": "序列埠"
@@ -50,6 +49,7 @@
             },
             "reconfigure_network": {
                 "title": "更新 DIII-Net Modbus 閘道器的連線資訊",
+                "description": "實體前綴維持不變，因為您的實體以它命名。",
                 "data": {
                     "host": "Modbus 閘道器位址",
                     "port": "Modbus 閘道器連接埠",
@@ -59,7 +59,7 @@
             },
             "reconfigure_serial": {
                 "title": "更新 DIII-Net 轉接器的序列埠連線資訊",
-                "description": "速率、同位元和停止位元必須與轉接器上的開關一致。",
+                "description": "速率、同位元和停止位元必須與轉接器上的開關一致。實體前綴維持不變，因為您的實體以它命名。",
                 "data": {
                     "device": "序列埠",
                     "d3net_slave": "Modbus 從站 ID",

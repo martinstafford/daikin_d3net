@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/martinstafford/daikin_d3net/issues",
   "requirements": [],
   "loggers": ["modbus_connection", "tmodbus"],
-  "version": "1.9.0"
+  "version": "2.1.0"
 }

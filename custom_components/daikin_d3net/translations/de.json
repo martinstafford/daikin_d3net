@@ -42,7 +42,6 @@
             },
             "reconfigure": {
                 "title": "Wie ist der Daikin-Adapter jetzt verbunden?",
-                "description": "Das Präfix der Entitäten kann nicht geändert werden.",
                 "menu_options": {
                     "reconfigure_network": "Netzwerk-Gateway",
                     "reconfigure_serial": "Serielle Schnittstelle"
@@ -50,6 +49,7 @@
             },
             "reconfigure_network": {
                 "title": "Aktualisiere die Verbindungsdaten deines DIII-Net-Modbus-Gateways",
+                "description": "Das Präfix der Entitäten bleibt gleich, da deine Entitäten danach benannt sind.",
                 "data": {
                     "host": "Adresse des Modbus-Gateways",
                     "port": "Port des Modbus-Gateways",
@@ -59,7 +59,7 @@
             },
             "reconfigure_serial": {
                 "title": "Aktualisiere die seriellen Verbindungsdaten deines DIII-Net-Adapters",
-                "description": "Geschwindigkeit, Parität und Stoppbits müssen mit den Schaltern am Adapter übereinstimmen.",
+                "description": "Geschwindigkeit, Parität und Stoppbits müssen mit den Schaltern am Adapter übereinstimmen. Das Präfix der Entitäten bleibt gleich, da deine Entitäten danach benannt sind.",
                 "data": {
                     "device": "Serielle Schnittstelle",
                     "d3net_slave": "Modbus-Slave-ID",

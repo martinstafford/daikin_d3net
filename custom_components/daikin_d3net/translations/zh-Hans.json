@@ -42,7 +42,6 @@
             },
             "reconfigure": {
                 "title": "大金适配器现在如何连接？",
-                "description": "实体前缀无法更改。",
                 "menu_options": {
                     "reconfigure_network": "网络网关",
                     "reconfigure_serial": "串口"
@@ -50,6 +49,7 @@
             },
             "reconfigure_network": {
                 "title": "更新 DIII-Net Modbus 网关的连接信息",
+                "description": "实体前缀保持不变，因为您的实体以它命名。",
                 "data": {
                     "host": "Modbus 网关地址",
                     "port": "Modbus 网关端口",
@@ -59,7 +59,7 @@
             },
             "reconfigure_serial": {
                 "title": "更新 DIII-Net 适配器的串口连接信息",
-                "description": "速率、校验位和停止位必须与适配器上的开关一致。",
+                "description": "速率、校验位和停止位必须与适配器上的开关一致。实体前缀保持不变，因为您的实体以它命名。",
                 "data": {
                     "device": "串口",
                     "d3net_slave": "Modbus 从站 ID",

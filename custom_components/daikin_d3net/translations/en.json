@@ -42,7 +42,6 @@
             },
             "reconfigure": {
                 "title": "How is the Daikin adapter connected now?",
-                "description": "The entity prefix can't be changed.",
                 "menu_options": {
                     "reconfigure_network": "Network gateway",
                     "reconfigure_serial": "Serial port"
@@ -50,6 +49,7 @@
             },
             "reconfigure_network": {
                 "title": "Update the connection details for your DIII-Net ModBus gateway",
+                "description": "The entity prefix stays the same, because your entities are named from it.",
                 "data": {
                     "host": "Modbus Gateway Address",
                     "port": "Modbus Gateway Port",
@@ -59,7 +59,7 @@
             },
             "reconfigure_serial": {
                 "title": "Update the serial connection details of your DIII-Net adapter",
-                "description": "The speed, and the parity and stop bits, have to match the switches on the adapter.",
+                "description": "The speed, and the parity and stop bits, have to match the switches on the adapter. The entity prefix stays the same, because your entities are named from it.",
                 "data": {
                     "device": "Serial port",
                     "d3net_slave": "Modbus Slave ID",

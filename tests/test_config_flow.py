@@ -728,6 +728,8 @@ def test_every_form_has_its_texts_in_every_language(path):
         schema = getattr(config_flow, f"{kind.upper()}_SCHEMA").schema
         fields = {str(key) for key in schema}
         assert set(steps[f"reconfigure_{kind}"]["data"]) == fields
+        # Says why the prefix isn't there
+        assert steps[f"reconfigure_{kind}"]["description"]
         assert set(steps[kind]["data"]) == fields | {CONF_NAME}
     assert set(texts["selector"][CONF_FRAMING]["options"]) == set(config_flow.FRAMINGS)
     errors = {"already_configured", "cannot_connect", "device_in_use", "name_exists"}

@@ -42,7 +42,6 @@
             },
             "reconfigure": {
                 "title": "¿Cómo está conectado ahora el adaptador Daikin?",
-                "description": "El prefijo de las entidades no se puede cambiar.",
                 "menu_options": {
                     "reconfigure_network": "Pasarela de red",
                     "reconfigure_serial": "Puerto serie"
@@ -50,6 +49,7 @@
             },
             "reconfigure_network": {
                 "title": "Actualiza los datos de conexión de tu pasarela Modbus DIII-Net",
+                "description": "El prefijo de las entidades no cambia, porque tus entidades toman su nombre de él.",
                 "data": {
                     "host": "Dirección de la pasarela Modbus",
                     "port": "Puerto de la pasarela Modbus",
@@ -59,7 +59,7 @@
             },
             "reconfigure_serial": {
                 "title": "Actualiza los datos de la conexión serie de tu adaptador DIII-Net",
-                "description": "La velocidad, la paridad y los bits de parada deben coincidir con los interruptores del adaptador.",
+                "description": "La velocidad, la paridad y los bits de parada deben coincidir con los interruptores del adaptador. El prefijo de las entidades no cambia, porque tus entidades toman su nombre de él.",
                 "data": {
                     "device": "Puerto serie",
                     "d3net_slave": "ID de esclavo Modbus",
