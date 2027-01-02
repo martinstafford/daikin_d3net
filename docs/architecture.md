@@ -55,7 +55,7 @@ When a connected unit isn't known yet, the coordinator schedules a reload, which
 3. Copies the status, applies the changes, and writes the holding registers if they changed.
 4. Shows the new state at once, and every entity is updated.
 
-Polls then skip that unit's status for `gateway.cache_write` seconds (an option, `CACHE_WRITE` by default), as it still reports its old state. If a write fails the status stays as it was, and the holding registers are read again next time.
+Polls then skip that unit's status for `gateway.cache_write` seconds (an option, `CACHE_WRITE` by default), as it still reports its old state. The fan can take longer, so after that a poll keeps the commanded fan speed and direction until the unit reports them, for up to `FAN_REPORT` seconds from the command. If a write fails the status stays as it was, and the holding registers are read again next time.
 
 Change several properties in one `async_set` call, and not in several, so that it is one write.
 
