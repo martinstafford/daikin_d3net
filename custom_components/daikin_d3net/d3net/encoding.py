@@ -632,8 +632,24 @@ class UnitHolding(_UnitControl, HoldingBase):
 
     @filter_reset.setter
     def filter_reset(self, state: bool):
-        """Reset the filter status."""
-        self._encode_uint(20, 4, 15 if state else 0)
+        """Start or end a reset of the filter sign.
+
+        Nothing happens if only this changes, so the heat/cool selector changes
+        with it. That only matters in auto mode (docs/adapter.md).
+        """
+        if state != self.filter_reset:
+            self._encode_uint(20, 4, 15 if state else 0)
+            self.heat_cool_selector = 1 if self.heat_cool_selector == 2 else 2
+
+    @property
+    def heat_cool_selector(self) -> int:
+        """Whether a setpoint sent in auto mode is for heating (1) or cooling (2)."""
+        return self._decode_uint(24, 4)
+
+    @heat_cool_selector.setter
+    def heat_cool_selector(self, value: int):
+        """Set what a setpoint sent in auto mode is for."""
+        self._encode_uint(24, 4, value)
 
 
 class _UnitExtra:

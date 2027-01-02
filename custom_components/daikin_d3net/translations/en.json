@@ -374,5 +374,10 @@
                 "name": "Low Noise"
             }
         }
+    },
+    "exceptions": {
+        "filter_reset_in_auto_mode": {
+            "message": "The filter can't be reset while the unit is in Auto mode. Change it to another mode first."
+        }
     }
 }

@@ -14,6 +14,8 @@ Choices that look like mistakes, or go against a Home Assistant guideline, but a
 
 **Filter Warning isn't a diagnostic entity**, unlike the errors. Someone in the house has to do something about it, and diagnostic entities are left out of automatic dashboards.
 
+**Filter Reset also changes the heat/cool selector**, which looks unrelated. The reset [did nothing on its own](adapter.md#filter-reset-needs-another-change-with-it) on real units. A change to Fan worked too, but that stops the cooling. Don't simplify it to only writing the reset.
+
 **The system's groups only contain the units that are affected now**, and so change with each poll. They contained every unit at first, which looked as if units without a problem had one.
 
 **Ventilation units have no Climate entity.** They have no temperature or setpoint. They have a Fan entity instead, next to Ventilation Mode and Ventilation Rate.
