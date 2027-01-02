@@ -23,6 +23,7 @@ def _unit_diagnostics(unit: D3netUnit) -> dict[str, Any]:
         "capabilities": str(unit.capabilities),
         "status": str(unit.status),
         "holding": str(unit.holding) if unit.holding else None,
+        "errors": str(unit.errors) if unit.errors else None,
     }
 
 
@@ -42,6 +43,7 @@ async def async_get_config_entry_diagnostics(
         coordinator: D3netCoordinator = entry.runtime_data
         diagnostics["last_update_success"] = coordinator.last_update_success
         diagnostics["update_interval"] = coordinator.update_interval.total_seconds()
+        diagnostics["system"] = str(coordinator.gateway.system)
         diagnostics["units"] = [
             _unit_diagnostics(unit) for unit in coordinator.gateway.units
         ]

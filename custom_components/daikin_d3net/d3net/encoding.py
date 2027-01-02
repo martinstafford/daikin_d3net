@@ -4,6 +4,7 @@ import logging
 import time
 
 from .const import (
+    D3netCoolHeatMaster,
     D3netFanDirection,
     D3netFanDirectionCapability,
     D3netFanSpeed,
@@ -365,8 +366,16 @@ class UnitStatus(InputBase):
 
     @property
     def defrost(self) -> bool:
-        """Heat Status."""
+        """Defrost or hot start status. The two share a bit."""
         return self._decode_bit(29)
+
+    @property
+    def cool_heat_master(self) -> D3netCoolHeatMaster | None:
+        """Whether the unit is the cool/heat master, or None for an unknown value."""
+        try:
+            return D3netCoolHeatMaster(self._decode_uint(30, 2))
+        except ValueError:
+            return None
 
     @property
     def temp_setpoint(self) -> float:
@@ -391,9 +400,11 @@ class UnitError(InputBase):
     COUNT = 2
 
     @property
-    def error_code(self) -> str:
-        """Unit Error Code."""
-        return chr(self._decode_uint(0, 8)) + chr(self._decode_uint(8, 8))
+    def error_code(self) -> str | None:
+        """Unit Error Code, such as C7, or None when there isn't one."""
+        # The first character is in the high byte
+        code = chr(self._decode_uint(8, 8)) + chr(self._decode_uint(0, 8))
+        return None if code in ("00", "\0\0") else code
 
     @property
     def error_sub_code(self) -> int:
@@ -401,19 +412,30 @@ class UnitError(InputBase):
         return self._decode_uint(16, 6)
 
     @property
-    def error(self) -> int:
-        """Unit Error State."""
+    def error(self) -> bool:
+        """Unit Error State. The unit is stopped."""
         return self._decode_bit(24)
 
     @property
-    def alarm(self) -> int:
-        """Unit Alarm State."""
+    def alarm(self) -> bool:
+        """Unit Alarm State. The unit keeps running."""
         return self._decode_bit(25)
 
     @property
-    def warning(self) -> int:
-        """Unit Warning State."""
+    def warning(self) -> bool:
+        """Unit Warning State. The unit keeps running."""
         return self._decode_bit(26)
+
+    @property
+    def severity(self) -> str | None:
+        """The most serious state that is set, or None when there is no problem."""
+        if self.error:
+            return "error"
+        if self.alarm:
+            return "alarm"
+        if self.warning:
+            return "warning"
+        return None
 
     @property
     def error_unit_number(self) -> int:

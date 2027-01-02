@@ -11,6 +11,41 @@ It currently supports communication over **Modbus TCP** and **Modbus RTU** over 
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
+### Unit status
+
+As well as its controls and temperature, each unit has:
+
+- **Demand**, on when the unit is calling for heating or cooling.
+- **Defrost or Hot Start**, on during either. The adapter doesn't say which.
+- **Fan Running**, **Heater** and **Cool/Heat Master**, as diagnostic entities. Only the cool/heat master can change the system between cooling and heating.
+
+### System
+
+A device named after the entity prefix, such as Daikin System, covers the adapter and all its units:
+
+- **Units Calling** and **Demand** are the number of units with demand, and whether there are any. They don't show whether the compressor is running, which the adapter doesn't report.
+- **Problem** is on when any unit has a problem or the adapter has lost contact with it. Its attributes list the units.
+- **Adapter Ready** is off while the adapter is starting up.
+- **Other Controller Present** is on when there is another central controller on the DIII-Net bus.
+
+Opening **Demand** or **Problem** shows the units that are calling or have a problem.
+
+If several outdoor units share an adapter they share this device, as the adapter doesn't say which units belong to which.
+
+### Errors
+
+Each unit has diagnostic entities for its error information:
+
+- **Problem** is on when the unit reports an error, alarm or warning. Its attributes say which. Only an error stops the unit.
+- **Error Code** is the Daikin error code, such as `U4`, or `None`.
+- **Error Description** is the meaning of the error code, in your Home Assistant language. A code without a known meaning is shown as it is.
+- **Communication** is off when the adapter has lost contact with the unit, which it can take up to 10 minutes to notice. The unit's other entities are unavailable until it is back.
+- **Forced Off** is on when the unit is forced off, by a contact or a central controller, and can't be turned on.
+
+In templates, such as for a notification, use `state_translated` to get the meaning instead of the code: `{{ state_translated('sensor.daikin_1_00_error_description') }}`.
+
+The meanings are a guide. They can differ between models, so check your unit's service manual before acting on one. They come from Daikin's [malfunction code chart](https://my.daikin.eu/content/dam/DASW/supportavdelningen/Felkoder_SM-TS3errorcode_chart.pdf) (SM-TS3) and the VRV IV-S installation manual (4P482275-1C), without the codes for gas engine and thermal storage equipment. To correct or add one, edit every file in `translations`.
+
 ## Installation
 Requires Home Assistant 2026.11.0 or later.
 
