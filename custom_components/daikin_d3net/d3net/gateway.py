@@ -347,11 +347,9 @@ class D3netGateway:
         timestamp=False marks a write that only copies the unit's current
         state into the holding registers (see D3netRegisters).
         """
-        _LOGGER.debug(
-            "%s %02i %s", "Write" if holding.dirty else "Skipped write", index, holding
-        )
         if not holding.dirty:
             return
+        _LOGGER.debug("Write %02i %s", index, holding)
         # Space out writes to the same unit
         wait = holding.writeDelay(WRITE_INTERVAL)
         if wait > 0:

@@ -705,7 +705,9 @@ def test_setup_over_a_real_serial_port(tmp_path, fake_client):
     async def run():
         async with serial_port() as (server, device), home_assistant(tmp_path) as hass:
             server.input = fake_client.input
-            entry = await add_entry(hass, "Daikin", {**SERIAL, CONF_DEVICE: device})
+            # Linux refuses parity on a virtual port the second time it is opened
+            settings = {**SERIAL, CONF_DEVICE: device, CONF_FRAMING: "none_1"}
+            entry = await add_entry(hass, "Daikin", settings)
             assert states(hass, entry)["Daikin 1-00 Temperature"].state == "23.2"
             await entry.runtime_data.async_refresh()
             assert entry.runtime_data.last_update_success
