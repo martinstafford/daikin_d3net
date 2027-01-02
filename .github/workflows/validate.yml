@@ -11,8 +11,10 @@ jobs:
     runs-on: "ubuntu-latest"
     steps:
       - name: Checkout
-        uses: "actions/checkout@v4"
+        uses: "actions/checkout@v7"
       - name: HACS validation
+        # Forks don't inherit the topics and issues settings HACS requires
+        if: ${{ !github.event.repository.fork }}
         uses: "hacs/action@main"
         with:
           category: "integration"
