@@ -7,6 +7,7 @@ Comments in the code refer to the first two by number and page:
 - **CB13A033**, D3NET-Modbus Communication Adaptor Functional Specifications, for the DTA116A51. Daikin doesn't appear to publish it online.
 - **4P642495-1A**, the [Design Guide Modbus Interface DIII](https://www.daikin-ce.com/content/dam/document-library/Installer-reference-guide/ac/vrv/ekmbdxb/EKMBDXB_Design%20guide_4PEN642495-1A_English.pdf) for the EKMBDXB, a later adapter with the same registers and some more. It is the source for everything called "extra" in the code.
 - [Modbus Interface DIII installation manual](https://www.daikin.co.uk/content/dam/document-library/installation-manuals/opt-and-acc/controls/ekmbdxb/EKMBDXB_4PEN635058-1_Installation%20manual_English.pdf) for the EKMBDXB (4PEN635058-1).
+- **DCM014A51**, the [design guide of the iTM's BACnet gateway](https://daikincomfort.com/docs/default-source/itm-bacnet-server-gateway-option/itmv2-10_bacnetservergatewaydesignguide.pdf), another controller on the same bus. It describes how units behave, such as masters and groups.
 - [Building Automation Application Guide](https://daikincomfort.com/docs/default-source/interface-for-use-bacnet-/ag-2020-building-automation-ap.pdf), which describes the DTA116A51 and what it can monitor and control.
 
 Check a claim about a register against these, and not against other projects.
@@ -48,7 +49,11 @@ Bits 4 to 7 of the first holding register must be 6 for the fan speed and direct
 
 ### Filter reset
 
-Writing 15 to the field clears the filter sign. It has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` turns it off in the next copy or command, which for a poll is after `gateway.cache_write` seconds. It [hasn't worked on a real unit](#filter-reset-doesnt-clear-the-warning) yet.
+Writing 15 to the field clears the filter sign, but [not if it is the only change](#filter-reset-needs-another-change-with-it). So setting `UnitHolding.filter_reset` also changes the heat/cool selector, in bits 8 and 9 of the same register, between 1 and 2.
+
+The reset has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` ends it in the next copy or command, which for a poll is after `gateway.cache_write` seconds, and that changes the selector back. Nothing has to be remembered, so this also works after a restart. A selector that was 0 ends up as 1.
+
+In auto mode the selector decides whether the setpoint is for heating or cooling (CB13A033 p26), so there the reset is refused. In other modes it doesn't matter, and we write it nowhere else.
 
 The warning and the reset have the same address and bits, but the warning is in an input register (32002) and the reset in a holding register (42002).
 
@@ -88,17 +93,27 @@ Only ordinary units have been tested on real hardware.
 
 ## Not confirmed on real hardware
 
-### Filter reset doesn't clear the warning
+### Filter reset needs another change with it
 
-On 30 December 2026 the maintainer tried a version that wrote 15 and left it until the next poll, at least 35 seconds later, as the code does now. The log showed both writes, but the warning stayed on. The version before it, which turned the reset off with a second write, was reported as not working either. So the cause is unlikely to be a reset that is too short. The register, bits and value agree with both documents. No later try is recorded, so update this after one.
+This isn't in the documents. What the maintainer has tried:
 
-Resetting the sign at a wall controller does turn the warning off in Home Assistant, as the maintainer has confirmed. So the status is read correctly and the adapter keeps it up to date. What fails is the command: either the adapter doesn't send it, or the unit ignores it.
+| Date | Tried | Unit | Warning | Evidence |
+|---|---|---|---|---|
+| Before 30 December 2026 | 15, then 0 with a second write | Not recorded | Stayed on | Reported |
+| 30 December 2026 | 15 in a write of all three registers, left for at least 35 seconds | Not recorded | Stayed on | Reported |
+| 2 January 2027 | 15 written with function 06 to its own register only, left for 43 seconds | 1-04, off | Stayed on, also 12 minutes later | Log |
+| 2 January 2027 | The same | 1-07, on and cooling | Stayed on | Reported |
+| 2 January 2027 | 15 and a change from Cool to Fan in one write of all three, left for 42 seconds | 1-07, on and cooling | **Cleared** | Log |
+| 2 January 2027 | 15 and the selector from 1 to 2 in one write of all three, left for 42 seconds | 1-06, on in Cool | **Cleared**, and stayed off after the reset ended | Log |
 
-To tell which, watch the adapter's H1P LED while pressing Filter Reset with a warning on, and compare it with a change of setpoint. It lights when the adapter sends a command to the bus.
+The code does the last one. It has worked on one unit, so these are still open:
 
-- If it doesn't light, the adapter ignores the write. Try writing only the second holding register, as all three are written together now.
-- If it does, the unit ignores the command, which could depend on the model.
+- Whether it works on a unit that is off, in another mode than Cool, or of another model.
+- Whether a shorter reset is enough. It is as short as `MIN_CACHE_WRITE` if the user chose that.
+- Whether it works with the EKMBDXB. Its guide leaves the selector's bits undefined (4P642495-1A p34).
+
+For units that share a wall controller, DCM014A51 (pp24-25) says to send commands only to the group's designated unit, as others may not follow them. The maintainer's units each have their own.
 
 ### Demand, Fan Running and Heater
 
-These bits (`thermo`, `fan` and `heat`) have been off in every register dump from real units seen so far. Only one of those was from a unit that was on, and its room was already below the setpoint. Climate's idle action and the system's Demand and Units Calling depend on `thermo`. To check, cool a room from well above the setpoint for a few minutes, then download diagnostics. In the first register of the unit's status, the 9th, 10th and 11th digits are demand, heater and fan.
+`fan` and `thermo` were on in a log of 2 January 2027 for both units that were on, and off for the seven that were off. So they do work, but `thermo` is in doubt: both units were cooling to 23 degrees with their rooms at 20.2 and 19.5. An earlier dump, of another unit that was on with its room below the setpoint, had both off. `heat` hasn't been seen on. Climate's idle action and the system's Demand and Units Calling depend on `thermo`. To check, cool a room from well above the setpoint for a few minutes, then download diagnostics. In the first register of the unit's status, the 9th, 10th and 11th digits are demand, heater and fan.

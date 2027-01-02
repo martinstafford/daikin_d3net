@@ -374,5 +374,10 @@
                 "name": "低噪音"
             }
         }
+    },
+    "exceptions": {
+        "filter_reset_in_auto_mode": {
+            "message": "機組處於自動模式（Auto）時無法重設濾網。請先切換到其他模式。"
+        }
     }
 }

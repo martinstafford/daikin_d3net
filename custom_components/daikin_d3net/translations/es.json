@@ -374,5 +374,10 @@
                 "name": "Bajo ruido"
             }
         }
+    },
+    "exceptions": {
+        "filter_reset_in_auto_mode": {
+            "message": "El filtro no se puede restablecer mientras la unidad está en modo automático (Auto). Cámbiela primero a otro modo."
+        }
     }
 }

@@ -70,6 +70,10 @@ class AdapterStartingError(ModbusError):
     """The adapter isn't ready, so its registers aren't correct yet."""
 
 
+class FilterResetError(Exception):
+    """The filter sign can't be reset in the unit's current mode."""
+
+
 def format_unit_id(index: int) -> str:
     """Return the Daikin unit ID, such as 1-07, for a unit index."""
     return f"{index // 16 + 1}-{index % 16:02d}"
@@ -638,9 +642,14 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
 
         The next sync of the holding registers turns the reset off again, in a
         poll or a command. Otherwise the sign would never come back.
+
+        Not in auto mode, as what the reset changes with it decides there whether
+        the setpoint is for heating or cooling.
         """
         async with self._lock:
             await self._async_prepare()
+            if self._status.operating_mode is D3netOperationMode.AUTO:
+                raise FilterResetError("The unit is in Auto mode")
             self._holding.filter_reset = True
             await self._async_write()
 

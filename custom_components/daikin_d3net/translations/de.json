@@ -374,5 +374,10 @@
                 "name": "Geräuscharm"
             }
         }
+    },
+    "exceptions": {
+        "filter_reset_in_auto_mode": {
+            "message": "Der Filter kann nicht zurückgesetzt werden, während das Gerät im Automatikmodus (Auto) ist. Wähle zuerst einen anderen Modus."
+        }
     }
 }

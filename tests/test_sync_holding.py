@@ -13,7 +13,7 @@ import pytest
 
 from conftest import CAPABILITY, HOLDING_OFF, HOLDING_ON, STATUS_OFF, STATUS_ON, regs
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
-from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
+from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit, FilterResetError
 
 PROPS = ["power", "fan_direct", "fan_speed", "operating_mode", "temp_setpoint"]
 
@@ -218,3 +218,120 @@ def test_filter_reset_is_ended_by_the_next_sync(fake_client, ended_by):
             )
         asyncio.run(unit.async_update())
     assert resets() == [True, False]
+
+
+# The second register of unit 1-06, which these cleared the filter sign of on
+# 2 January 2027. Its heat/cool selector was 1.
+SELECTOR_1 = HOLDING_ON.replace("0000001000000010", "0000000100000010")
+RESET = (2000, regs(HOLDING_ON.replace("0000001000000010", "0000001011110010")))
+ENDED = (2000, regs(SELECTOR_1))
+
+
+def _writes(fake_client):
+    return [(address, list(values)) for _, address, values in fake_client.writes]
+
+
+def _poll_later(unit):
+    """Poll once the unit had time to report the result of a command."""
+    if unit.holding:
+        unit.holding._timeWrite -= CACHE_WRITE + 1
+    asyncio.run(unit.async_update())
+
+
+def test_filter_reset_changes_only_the_selector_with_it(fake_client):
+    unit = _unit(fake_client, STATUS_ON, SELECTOR_1)
+
+    asyncio.run(unit.async_reset_filter())
+    assert _writes(fake_client) == [RESET]
+
+    _poll_later(unit)
+    _poll_later(unit)
+    assert _writes(fake_client) == [RESET, ENDED]
+
+
+@pytest.mark.parametrize(("before", "during"), [(0, 2), (1, 2), (2, 1)])
+def test_filter_reset_always_changes_the_selector(before, during):
+    """Also when it was never set. It is then left on 1, like the others."""
+    holding = UnitHolding(regs(HOLDING_ON))
+    holding.heat_cool_selector = before
+
+    holding.filter_reset = True
+    assert holding.heat_cool_selector == during
+    holding.filter_reset = False
+    assert holding.heat_cool_selector == (before or 1)
+
+
+def test_command_during_a_filter_reset_ends_it(fake_client):
+    unit = _unit(fake_client, STATUS_ON, SELECTOR_1)
+    asyncio.run(unit.async_reset_filter())
+
+    asyncio.run(unit.async_set(temp_setpoint=25))
+    last = UnitHolding(_writes(fake_client)[-1][1])
+    assert (last.filter_reset, last.heat_cool_selector) == (False, 1)
+    assert last.temp_setpoint == 25
+
+
+def test_second_press_during_a_filter_reset_does_nothing(fake_client):
+    unit = _unit(fake_client, STATUS_ON, SELECTOR_1)
+    asyncio.run(unit.async_reset_filter())
+    asyncio.run(unit.async_reset_filter())
+    assert _writes(fake_client) == [RESET]
+
+
+def test_filter_reset_is_ended_after_a_restart(fake_client):
+    unit = _unit(fake_client, STATUS_ON, SELECTOR_1)
+    asyncio.run(unit.async_reset_filter())
+
+    # The registers in the adapter are all that is left of it
+    restarted = D3netUnit(
+        D3netGateway(fake_client),
+        0,
+        UnitCapability(list(CAPABILITY)),
+        UnitStatus(regs(STATUS_ON)),
+    )
+    asyncio.run(restarted.async_update())
+    assert _writes(fake_client) == [RESET, ENDED]
+
+
+def test_end_of_a_filter_reset_is_tried_again(fake_client):
+    unit = _unit(fake_client, STATUS_ON, SELECTOR_1)
+    asyncio.run(unit.async_reset_filter())
+
+    fake_client.fail_writes = True
+    _poll_later(unit)
+    fake_client.fail_writes = False
+    _poll_later(unit)
+    assert _writes(fake_client) == [RESET, ENDED]
+
+
+@pytest.mark.parametrize("fails", ["start", "end"])
+def test_unanswered_filter_reset_still_ends(fake_client, monkeypatch, fails):
+    """The adapter can have got a write that it didn't answer."""
+    unit = _unit(fake_client, STATUS_ON, SELECTOR_1)
+    write = fake_client.write_registers
+
+    async def unanswered(address, values):
+        await write(address, values)
+        raise ModbusError("simulated lost response")
+
+    if fails == "start":
+        monkeypatch.setattr(fake_client, "write_registers", unanswered)
+        with pytest.raises(ModbusError):
+            asyncio.run(unit.async_reset_filter())
+    else:
+        asyncio.run(unit.async_reset_filter())
+        monkeypatch.setattr(fake_client, "write_registers", unanswered)
+        _poll_later(unit)
+    monkeypatch.setattr(fake_client, "write_registers", write)
+    _poll_later(unit)
+    assert _writes(fake_client) == [RESET, ENDED]
+
+
+def test_filter_reset_is_refused_in_auto_mode(fake_client):
+    """The selector decides there which setpoint is changed."""
+    auto = STATUS_ON.replace("0100001000010010", "0100001000010011", 1)
+    unit = _unit(fake_client, auto, SELECTOR_1)
+
+    with pytest.raises(FilterResetError):
+        asyncio.run(unit.async_reset_filter())
+    assert not any(UnitHolding(v).filter_reset for _, v in _writes(fake_client))

@@ -27,6 +27,14 @@ As well as its controls and temperature, each unit has:
 - **Defrost or Hot Start**, on during either. The adapter doesn't say which.
 - **Fan Running**, **Heater** and **Cool/Heat Master**, as diagnostic entities. Only the cool/heat master can change the system between cooling and heating.
 
+### Filter reset
+
+**Filter Warning** is on when a unit's filter needs cleaning, and **Filter Reset** clears it. The warning can take about 45 seconds to go off with the default settings. The unit keeps its mode and setpoint.
+
+It can't be used while the unit is in Auto mode, so change the mode first.
+
+This has only been tested on one real unit, which was on and in Cool. Please report whether it works with yours.
+
 ### Specialised units
 
 Some units have more than an ordinary indoor unit. These entities are only added for units that report the function:

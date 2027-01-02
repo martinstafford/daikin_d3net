@@ -5,10 +5,12 @@ from __future__ import annotations
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .const import DOMAIN
 from .coordinator import D3netConfigEntry, D3netCoordinator
-from .d3net.gateway import D3netUnit
+from .d3net.gateway import D3netUnit, FilterResetError
 from .entity import D3netEntity
 
 # The gateway makes its requests one at a time
@@ -38,4 +40,9 @@ class D3netButtonFilter(D3netEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Handle the button press."""
-        await self._async_command(self._unit.async_reset_filter())
+        try:
+            await self._async_command(self._unit.async_reset_filter())
+        except FilterResetError as ex:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="filter_reset_in_auto_mode"
+            ) from ex

@@ -374,5 +374,10 @@
                 "name": "Silencieux"
             }
         }
+    },
+    "exceptions": {
+        "filter_reset_in_auto_mode": {
+            "message": "Le filtre ne peut pas être réinitialisé lorsque l'unité est en mode automatique (Auto). Choisissez d'abord un autre mode."
+        }
     }
 }
