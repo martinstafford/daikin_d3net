@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+from enum import Enum
 import logging
 import time
 from typing import Any
@@ -31,6 +32,9 @@ from .encoding import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+# Every register read, which is most of the debug output. It's a separate logger
+# so that it can be turned off while keeping the rest.
+_RAW_LOGGER = logging.getLogger(f"{__name__}.raw")
 
 # Seconds between modbus access
 THROTTLE_DELAY = 0.025
@@ -73,6 +77,13 @@ class AdapterStartingError(ModbusError):
 def format_unit_id(index: int) -> str:
     """Return the Daikin unit ID, such as 1-07, for a unit index."""
     return f"{index // 16 + 1}-{index % 16:02d}"
+
+
+def _format_value(value: Any) -> str:
+    """Return a status value as it is shown in the log."""
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return value.name if isinstance(value, Enum) else str(value)
 
 
 class D3netGateway:
@@ -350,7 +361,10 @@ class D3netGateway:
                 lambda: read(decoder.address(index), decoder.COUNT)
             )
         )
-        _LOGGER.debug("Read %02i %s", index, decoded)
+        if decoder is SystemStatus:
+            _RAW_LOGGER.debug("Read %s", decoded)
+        else:
+            _RAW_LOGGER.debug("Read %s %s", format_unit_id(index), decoded)
         return decoded
 
     async def async_write(
@@ -389,6 +403,8 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
     """
 
     HOLDING: type[H]
+    # Changes to these are logged, as well as to the properties that can be set
+    LOG_PROPERTIES: tuple[str, ...] = ()
 
     def __init__(
         self, gateway: D3netGateway, index: int, status: S, properties: list[str]
@@ -430,12 +446,13 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
             # Copying its old state to the holding registers would undo it.
             if self._holding and self._holding.writeWithin(self._gateway.cache_write):
                 _LOGGER.debug(
-                    "Read %02i skipped on read-after-write delay", self._index
+                    "%s not read, as it was just sent a command",
+                    format_unit_id(self._index),
                 )
                 return
-            self._status = await self._gateway.async_read(
-                type(self._status), self._index
-            )
+            status = await self._gateway.async_read(type(self._status), self._index)
+            self._log_changes(status)
+            self._status = status
             try:
                 if self._holding is None:
                     await self._async_read_holding()
@@ -443,6 +460,24 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
             except ModbusError as ex:
                 # Status was read fine. The next poll or command tries again.
                 _LOGGER.debug("Holding %02i sync failed: %s", self._index, ex)
+
+    def _log_changes(self, status: S) -> None:
+        """Log what a new status changes.
+
+        Commands change the current status when they are sent. So this shows
+        changes made elsewhere, and commands that the unit didn't follow.
+        """
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        changes = []
+        for name in (*self._properties, *self.LOG_PROPERTIES):
+            old, new = getattr(self._status, name), getattr(status, name)
+            if old != new:
+                changes.append(f"{name} {_format_value(old)} -> {_format_value(new)}")
+        if changes:
+            _LOGGER.debug(
+                "%s changed: %s", format_unit_id(self._index), ", ".join(changes)
+            )
 
     async def async_set(self, **changes: Any) -> None:
         """Send a command to change properties, together.
@@ -532,6 +567,8 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
     """Daikin Modbus Unit."""
 
     HOLDING = UnitHolding
+    # Not the room temperature, as it changes all the time
+    LOG_PROPERTIES = ("filter_warning", "forced_off", "defrost")
 
     def __init__(
         self,
