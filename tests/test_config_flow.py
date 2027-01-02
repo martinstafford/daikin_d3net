@@ -42,6 +42,7 @@ from custom_components.daikin_d3net.const import (  # noqa: E402
 )
 from custom_components.daikin_d3net.d3net.encoding import (  # noqa: E402
     SystemStatus,
+    UnitError,
     UnitStatus,
 )
 
@@ -373,5 +374,77 @@ def test_diagnostics_report_the_registers_without_the_address(
     assert unit["unit_id"] == "1-00"
     assert unit["status"] == str(UnitStatus([1, 0x0202, 240, 0, 232, 0]))
     assert unit["holding"].startswith("UnitHolding [ ")
+    assert unit["errors"] == str(UnitError([0, 0]))
+    assert loaded["system"] == str(SystemStatus([1, 1, 0, 0, 0, 0, 0, 0, 0]))
     assert unloaded["state"] == "not_loaded"
     assert "units" not in unloaded
+
+
+def states(hass, entry):
+    """Return the states of the entry's entities by unique id."""
+    return {
+        entity.unique_id: hass.states.get(entity.entity_id)
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+    }
+
+
+def test_unit_problem_is_reported(tmp_path, clients, fake_client):
+    # Error C7, sub code 5
+    fake_client.set_input(UnitError.ADDRESS, [0x4337, 1 << 8 | 5])
+
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", OLD)
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            return states(hass, entry)
+
+    found = asyncio.run(run())
+    assert found["Daikin 1-00 Error Code"].state == "C7"
+    assert found["Daikin 1-00 Error Description"].state == "c7"
+    problem = found["Daikin 1-00 Problem"]
+    assert problem.state == "on"
+    assert problem.attributes["severity"] == "error"
+    assert problem.attributes["sub_code"] == 5
+
+
+def test_lost_unit_is_unavailable_and_says_why(tmp_path, clients, fake_client):
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", OLD)
+            fake_client.set_input(0, [1, 1, 0, 0, 0, 1])
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            lost = states(hass, entry)
+            fake_client.set_input(0, [1, 1, 0, 0, 0, 0])
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            return lost, states(hass, entry)
+
+    lost, back = asyncio.run(run())
+    assert lost.pop("Daikin 1-00 Communication").state == "off"
+    assert {state.state for state in lost.values()} == {"unavailable"}
+    assert back["Daikin 1-00 Communication"].state == "on"
+    assert back["Daikin 1-00 Temperature"].state == "23.2"
+
+
+def test_skipped_unit_is_added_when_it_returns(tmp_path, clients, fake_client):
+    fake_client.set_input(0, [1, 0b11, 0, 0, 0, 0b10])
+    fake_client.set_input(1003, [0xD517, 0x1220, 0x0E1C])
+    fake_client.set_input(2006, [1, 0x0202, 240, 0, 232, 0])
+
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", OLD)
+            assert [u.unit_id for u in entry.runtime_data.gateway.units] == ["1-00"]
+            fake_client.set_input(5, [0])
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            assert entry.state is ConfigEntryState.LOADED
+            units = entry.runtime_data.gateway.units
+            assert [u.unit_id for u in units] == ["1-00", "1-01"]
+            assert "Daikin 1-01 Communication" in states(hass, entry)
+
+    asyncio.run(run())

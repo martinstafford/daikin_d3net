@@ -11,6 +11,20 @@ It currently supports communication over **Modbus TCP** and **Modbus RTU** over 
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
+### Errors
+
+Each unit has diagnostic entities for its error information:
+
+- **Problem** is on when the unit reports an error, alarm or warning. Its attributes say which. Only an error stops the unit.
+- **Error Code** is the Daikin error code, such as `U4`, or `None`.
+- **Error Description** is the meaning of the error code, in your Home Assistant language. A code without a known meaning is shown as it is.
+- **Communication** is off when the adapter has lost contact with the unit, which it can take up to 10 minutes to notice. The unit's other entities are unavailable until it is back.
+- **Forced Off** is on when the unit is forced off, by a contact or a central controller, and can't be turned on.
+
+In templates, such as for a notification, use `state_translated` to get the meaning instead of the code: `{{ state_translated('sensor.daikin_1_00_error_description') }}`.
+
+The meanings are a guide. They can differ between models, so check your unit's service manual before acting on one. They come from Daikin's [malfunction code chart](https://my.daikin.eu/content/dam/DASW/supportavdelningen/Felkoder_SM-TS3errorcode_chart.pdf) (SM-TS3) and the VRV IV-S installation manual (4P482275-1C), without the codes for gas engine and thermal storage equipment. To correct or add one, edit every file in `translations`.
+
 ## Installation
 Requires Home Assistant 2026.11.0 or later.
 

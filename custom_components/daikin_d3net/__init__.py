@@ -130,6 +130,7 @@ class D3netCoordinator(DataUpdateCoordinator):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=entry.data[CONF_NAME],
             update_interval=timedelta(
                 seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_UPDATE_INTERVAL)
@@ -180,8 +181,7 @@ class D3netCoordinator(DataUpdateCoordinator):
         async with self._poll_lock:
             try:
                 async with asyncio.timeout(UPDATE_TIMEOUT):
-                    for unit in self._gateway.units:
-                        await unit.async_update_status()
+                    await self._gateway.async_update()
             except TimeoutError as ex:
                 # Cancelled mid request, so the connection state is unknown.
                 # Drop it rather than reusing it on the next poll.
@@ -198,3 +198,7 @@ class D3netCoordinator(DataUpdateCoordinator):
             finally:
                 # Close connection after each update to prevent timeouts
                 await self._gateway.async_close()
+        if self._gateway.skipped_unit_returned:
+            # Discover the units again. Unloading waits for this poll to finish.
+            _LOGGER.info("A unit that was skipped at startup is back, reloading")
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)

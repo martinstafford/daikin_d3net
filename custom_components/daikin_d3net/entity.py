@@ -23,6 +23,14 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
         self._unit_name: str = coordinator.device_name(unit)
         self._attr_device_info: DeviceInfo = coordinator.device_info(unit)
 
+    @property
+    def available(self) -> bool:
+        """Whether the state is current.
+
+        The adapter keeps reporting the last state of a unit it has lost contact with.
+        """
+        return super().available and self._unit.communicating
+
     @asynccontextmanager
     async def _async_write(self) -> AsyncIterator[D3netUnit]:
         """Prepare the unit, let the caller change it, then commit the changes.

@@ -4,7 +4,7 @@ import logging
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -25,6 +25,8 @@ async def async_setup_entry(
     for unit in coordinator.gateway.units:
         entities.append(D3netSensorTemperature(coordinator, unit))
         entities.append(D3netSensorState(coordinator, unit))
+        entities.append(D3netSensorErrorCode(coordinator, unit))
+        entities.append(D3netSensorErrorDescription(coordinator, unit))
     async_add_entities(entities)
 
 
@@ -73,3 +75,45 @@ class D3netSensorState(D3netEntity, SensorEntity):
         if not self._unit.status.power:
             return "mdi:power-standby"
         return OPERATION_MODE_ICONS[self._unit.status.operating_mode]
+
+
+class D3netSensorErrorCode(D3netEntity, SensorEntity):
+    """Sensor object for the unit's error code."""
+
+    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
+        """Initialize custom properties for this sensor."""
+        super().__init__(coordinator, unit)
+        self._attr_name = self._unit_name + " Error Code"
+        self._attr_unique_id = self._attr_name
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_icon = "mdi:alert-circle-outline"
+
+    @property
+    def native_value(self) -> str | None:
+        """The Daikin error code, "None" without one, or None if not read yet."""
+        errors = self._unit.errors
+        return None if errors is None else errors.error_code or "None"
+
+
+class D3netSensorErrorDescription(D3netEntity, SensorEntity):
+    """Sensor object for the meaning of the unit's error code.
+
+    The state is the code in lower case, which Home Assistant shows as its
+    meaning in the user's language, or as it is when the translations don't
+    have it.
+    """
+
+    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
+        """Initialize custom properties for this sensor."""
+        super().__init__(coordinator, unit)
+        self._attr_translation_key = "error_description"
+        self._attr_name = self._unit_name + " Error Description"
+        self._attr_unique_id = self._attr_name
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_icon = "mdi:alert-circle-outline"
+
+    @property
+    def native_value(self) -> str | None:
+        """The state for the error code, or None if not read yet."""
+        errors = self._unit.errors
+        return None if errors is None else (errors.error_code or "none").lower()

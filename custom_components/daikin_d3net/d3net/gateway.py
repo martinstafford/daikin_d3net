@@ -31,8 +31,8 @@ THROTTLE_DELAY = 0.025
 CACHE_WRITE = 35
 # Seconds before we reload status information
 CACHE_READ = 60
-# Seconds before we reload error information
-CACHE_ERROR = 10
+# Seconds before we reload error information, or try again after failing to
+CACHE_ERROR = 60
 # Seconds allowed for a complete poll of every unit.
 # pymodbus bounds each individual request at MODBUS_TIMEOUT * (MODBUS_RETRIES + 1),
 # but a gateway that accepts a connection and then never answers would stall a
@@ -75,7 +75,12 @@ class D3netGateway:
         self._device_id = device_id
         self._client_factory = client_factory
         self._client: ModbusBaseClient | None = None
-        self._units: D3netUnit | None = None
+        self._units: list[D3netUnit] | None = None
+        self._system: SystemStatus | None = None
+        # Indexes of the units that discovery left out
+        self._skipped: list[int] = []
+        # Time that reading errors last failed
+        self._errors_failed: float | None = None
         self._throttle = None
         self._lock = asyncio.Lock()
 
@@ -83,6 +88,27 @@ class D3netGateway:
     def units(self):
         """Return the Units."""
         return self._units
+
+    @property
+    def system(self) -> SystemStatus | None:
+        """System status as last read, or None if not read yet."""
+        return self._system
+
+    def communicating(self, index: int) -> bool:
+        """Whether the adapter is in contact with a unit.
+
+        When it isn't, the unit's registers keep the last values it reported.
+        """
+        if self._system is None:
+            return True
+        return (
+            self._system.units_connected[index] and not self._system.units_error[index]
+        )
+
+    @property
+    def skipped_unit_returned(self) -> bool:
+        """Whether a unit that discovery left out can now be discovered."""
+        return any(self.communicating(index) for index in self._skipped)
 
     @property
     def connected(self) -> bool:
@@ -188,19 +214,20 @@ class D3netGateway:
         await self._async_connect()
         if not self._units:
             self._units = []
+            self._skipped = []
             system_decoder: SystemStatus = await self._async_read(SystemStatus)
+            self._system = system_decoder
             _LOGGER.debug(
                 "System Initialised: %s, Other Devices Exist: %s",
                 system_decoder.initialised,
                 system_decoder.other_device_exists,
             )
 
-            skipped: list[str] = []
             for index, connected in enumerate(system_decoder.units_connected):
                 if not connected:
                     continue
                 if system_decoder.units_error[index]:
-                    skipped.append(format_unit_id(index))
+                    self._skipped.append(index)
                     continue
                 capabilities: UnitCapability = await self._async_read(
                     UnitCapability, index
@@ -211,17 +238,46 @@ class D3netGateway:
 
             # Logged once discovery has succeeded, so that failed attempts
             # don't repeat it.
-            if skipped:
+            if self._skipped:
                 _LOGGER.warning(
                     "Skipped units the Daikin gateway reports a communication "
-                    "error for: %s. They won't be available until units are "
-                    "discovered again",
-                    ", ".join(skipped),
+                    "error for: %s. They won't be available until it is in "
+                    "contact with them again",
+                    ", ".join(format_unit_id(index) for index in self._skipped),
                 )
             if self._units:
                 _LOGGER.info("Discovered %s units", len(self._units))
             else:
                 _LOGGER.warning("Discovered no usable units on the Daikin gateway")
+
+    async def async_update(self):
+        """Update the system status, and the status and errors of all units."""
+        self._system = await self.async_read(SystemStatus)
+        units = [unit for unit in self._units if unit.communicating]
+        for unit in units:
+            await unit.async_update_status()
+        await self._async_update_errors(units)
+
+    async def _async_update_errors(self, units: list["D3netUnit"]):
+        """Update the errors of the units that are due.
+
+        A failure is only logged, as the status of the units is still good. It
+        also holds off the reads of every unit, so that an adapter that doesn't
+        answer them can't take up the time allowed for each poll.
+        """
+        if (
+            self._errors_failed is not None
+            and time.perf_counter() - self._errors_failed < CACHE_ERROR
+        ):
+            return
+        self._errors_failed = None
+        for unit in units:
+            try:
+                await unit.async_update_errors()
+            except ConnectionError as ex:
+                self._errors_failed = time.perf_counter()
+                _LOGGER.debug("Errors %s not updated: %s", unit.unit_id, ex)
+                return
 
     async def async_read(self, Decoder: type[InputBase], index: int = 0) -> InputBase:
         """Load registers and return a decode object."""
@@ -351,7 +407,9 @@ class D3netUnit:
         self._capabilities: UnitCapability = capabilities
         self._status: UnitStatus = status
         self._holding: UnitHolding | None = None
-        self._error: UnitError | None = None
+        self._errors: UnitError | None = None
+        # The status bit when the errors were last read
+        self._errors_normal_operation: bool | None = None
 
     @property
     def index(self) -> int:
@@ -384,11 +442,14 @@ class D3netUnit:
         return self._capabilities.setpoint_limits(self._status.operating_mode)
 
     @property
-    def errors(self) -> UnitError:
-        """Error object for the unit."""
-        if self._error is None or not self._holding.readWithin(CACHE_ERROR):
-            self._error = self._gateway.async_read(UnitError, self._index)
-        return self._error
+    def communicating(self) -> bool:
+        """Whether the adapter is in contact with the unit."""
+        return self._gateway.communicating(self._index)
+
+    @property
+    def errors(self) -> UnitError | None:
+        """Error object for the unit, or None if not read yet."""
+        return self._errors
 
     def filter_reset(self):
         """Reset the filter status."""
@@ -405,6 +466,22 @@ class D3netUnit:
                 "Read %02i skipped on read-after-write delay",
                 self._index,
             )
+
+    async def async_update_errors(self):
+        """Load unit errors, if they are old or the unit's status suggests a change.
+
+        The spec says the normal operation bit is off during an error, but real
+        units have been seen running normally with it off. So only a change of
+        it is used, as a hint to read the errors early.
+        """
+        normal_operation = self._status.normal_operation
+        if (
+            self._errors is None
+            or normal_operation != self._errors_normal_operation
+            or not self._errors.readWithin(CACHE_ERROR)
+        ):
+            self._errors = await self._gateway.async_read(UnitError, self._index)
+            self._errors_normal_operation = normal_operation
 
     async def async_sync_holding(self):
         """Copy the unit's status into the holding registers if they differ.

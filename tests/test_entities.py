@@ -37,6 +37,7 @@ def coordinator(fake_client):
         fake_client.set_input(2000 + index * 6, [1, 0x0202, 240, 0, 232, 0])
     gateway = D3netGateway(lambda: fake_client, 1)
     asyncio.run(gateway.async_setup())
+    asyncio.run(gateway.async_update())
     return SimpleNamespace(
         gateway=gateway,
         device_name=lambda unit: f"Daikin {unit.unit_id}",
