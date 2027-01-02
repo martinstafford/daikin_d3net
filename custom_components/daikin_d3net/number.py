@@ -38,9 +38,17 @@ class D3netNumberSetpoint(D3netEntity, NumberEntity):
         self._attr_icon = "mdi:thermometer-check"
         self._attr_name = self._unit_name + " Setpoint"
         self._attr_unique_id = self._attr_name
-        self._attr_native_min_value = 10
-        self._attr_native_max_value = 30
         self._attr_native_step = 0.1
+
+    @property
+    def native_min_value(self) -> float:
+        """Lowest setpoint for the unit's current mode."""
+        return self._unit.setpoint_limits[0]
+
+    @property
+    def native_max_value(self) -> float:
+        """Highest setpoint for the unit's current mode."""
+        return self._unit.setpoint_limits[1]
 
     @property
     def native_value(self) -> float:
