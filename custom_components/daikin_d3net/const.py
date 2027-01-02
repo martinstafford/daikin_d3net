@@ -1,5 +1,7 @@
 """Constants for the Daikin DIII-NET Modbus integration."""
 
+from typing import Literal
+
 from homeassistant.components.climate import (
     FAN_AUTO,
     FAN_HIGH,
@@ -30,6 +32,20 @@ CONF_PROTOCOL = "modbus_protocol"
 
 PROTOCOL_TCP = "tcp"
 PROTOCOL_RTU_OVER_TCP = "rtu_over_tcp"
+
+# For a serial connection, which has a CONF_DEVICE in place of a host and port
+CONF_BAUDRATE = "baudrate"
+CONF_FRAMING = "framing"
+# What the switches on the adapter can be set to (4P642495-1A p7), with the
+# factory setting first
+BAUDRATES = (9600, 19200)
+# Parity and stop bits
+FRAMINGS: dict[str, tuple[Literal["N", "E", "O"], Literal[1, 2]]] = {
+    "even_1": ("E", 1),
+    "odd_1": ("O", 1),
+    "none_2": ("N", 2),
+    "none_1": ("N", 1),
+}
 
 DEFAULT_NAME = "Daikin"
 DEFAULT_PORT = 502

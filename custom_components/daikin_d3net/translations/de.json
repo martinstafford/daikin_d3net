@@ -8,10 +8,18 @@
             "already_configured": "Das Gerät ist bereits eingerichtet",
             "cannot_connect": "Verbindung fehlgeschlagen",
             "unknown": "Unerwarteter Fehler",
-            "name_exists": "Dieses Präfix wird bereits von einem anderen Eintrag verwendet"
+            "name_exists": "Dieses Präfix wird bereits von einem anderen Eintrag verwendet",
+            "device_in_use": "Die serielle Schnittstelle wird bereits mit anderen Einstellungen verwendet"
         },
         "step": {
             "user": {
+                "title": "Wie ist der Daikin-Adapter verbunden?",
+                "menu_options": {
+                    "network": "Netzwerk-Gateway",
+                    "serial": "Serielle Schnittstelle"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Adresse des Modbus-Gateways",
                     "name": "Präfix für Daikin-Modbus-Entitäten",
@@ -21,14 +29,42 @@
                 },
                 "title": "Gib die Verbindungsdaten deines DIII-Net-Modbus-Gateways ein"
             },
+            "serial": {
+                "title": "Gib die seriellen Verbindungsdaten deines DIII-Net-Adapters ein",
+                "description": "Geschwindigkeit, Parität und Stoppbits müssen mit den Schaltern am Adapter übereinstimmen.",
+                "data": {
+                    "name": "Präfix für Daikin-Modbus-Entitäten",
+                    "device": "Serielle Schnittstelle",
+                    "d3net_slave": "Modbus-Slave-ID",
+                    "baudrate": "Geschwindigkeit",
+                    "framing": "Parität und Stoppbits"
+                }
+            },
             "reconfigure": {
-                "title": "Aktualisiere die Verbindungsdaten deines DIII-Net-Modbus-Gateways",
+                "title": "Wie ist der Daikin-Adapter jetzt verbunden?",
                 "description": "Das Präfix der Entitäten kann nicht geändert werden.",
+                "menu_options": {
+                    "reconfigure_network": "Netzwerk-Gateway",
+                    "reconfigure_serial": "Serielle Schnittstelle"
+                }
+            },
+            "reconfigure_network": {
+                "title": "Aktualisiere die Verbindungsdaten deines DIII-Net-Modbus-Gateways",
                 "data": {
                     "host": "Adresse des Modbus-Gateways",
                     "port": "Port des Modbus-Gateways",
                     "d3net_slave": "Modbus-Slave-ID",
                     "modbus_protocol": "Modbus-Protokoll"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "Aktualisiere die seriellen Verbindungsdaten deines DIII-Net-Adapters",
+                "description": "Geschwindigkeit, Parität und Stoppbits müssen mit den Schaltern am Adapter übereinstimmen.",
+                "data": {
+                    "device": "Serielle Schnittstelle",
+                    "d3net_slave": "Modbus-Slave-ID",
+                    "baudrate": "Geschwindigkeit",
+                    "framing": "Parität und Stoppbits"
                 }
             }
         }
@@ -43,6 +79,16 @@
                 "data_description": {
                     "scan_interval": "Wie oft der Zustand der Geräte gelesen wird. Ein längeres Intervall entlastet das Gateway, aber anderswo vorgenommene Änderungen werden später angezeigt."
                 }
+            }
+        }
+    },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "Gerade, 1 Stoppbit",
+                "odd_1": "Ungerade, 1 Stoppbit",
+                "none_2": "Keine, 2 Stoppbits",
+                "none_1": "Keine, 1 Stoppbit"
             }
         }
     },

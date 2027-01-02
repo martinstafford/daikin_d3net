@@ -8,10 +8,18 @@
             "already_configured": "L'appareil est déjà configuré",
             "cannot_connect": "Échec de connexion",
             "unknown": "Erreur inattendue",
-            "name_exists": "Une autre entrée utilise déjà ce préfixe"
+            "name_exists": "Une autre entrée utilise déjà ce préfixe",
+            "device_in_use": "Le port série est déjà utilisé avec d'autres paramètres"
         },
         "step": {
             "user": {
+                "title": "Comment l'adaptateur Daikin est-il connecté ?",
+                "menu_options": {
+                    "network": "Passerelle réseau",
+                    "serial": "Port série"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Adresse de la passerelle Modbus",
                     "name": "Préfixe des entités Modbus Daikin",
@@ -21,14 +29,42 @@
                 },
                 "title": "Saisissez les informations de connexion de votre passerelle Modbus DIII-Net"
             },
+            "serial": {
+                "title": "Saisissez les informations de connexion série de votre adaptateur DIII-Net",
+                "description": "La vitesse, la parité et les bits d'arrêt doivent correspondre aux interrupteurs de l'adaptateur.",
+                "data": {
+                    "name": "Préfixe des entités Modbus Daikin",
+                    "device": "Port série",
+                    "d3net_slave": "ID d'esclave Modbus",
+                    "baudrate": "Vitesse",
+                    "framing": "Parité et bits d'arrêt"
+                }
+            },
             "reconfigure": {
-                "title": "Mettez à jour les informations de connexion de votre passerelle Modbus DIII-Net",
+                "title": "Comment l'adaptateur Daikin est-il connecté maintenant ?",
                 "description": "Le préfixe des entités ne peut pas être modifié.",
+                "menu_options": {
+                    "reconfigure_network": "Passerelle réseau",
+                    "reconfigure_serial": "Port série"
+                }
+            },
+            "reconfigure_network": {
+                "title": "Mettez à jour les informations de connexion de votre passerelle Modbus DIII-Net",
                 "data": {
                     "host": "Adresse de la passerelle Modbus",
                     "port": "Port de la passerelle Modbus",
                     "d3net_slave": "ID d'esclave Modbus",
                     "modbus_protocol": "Protocole Modbus"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "Mettez à jour les informations de connexion série de votre adaptateur DIII-Net",
+                "description": "La vitesse, la parité et les bits d'arrêt doivent correspondre aux interrupteurs de l'adaptateur.",
+                "data": {
+                    "device": "Port série",
+                    "d3net_slave": "ID d'esclave Modbus",
+                    "baudrate": "Vitesse",
+                    "framing": "Parité et bits d'arrêt"
                 }
             }
         }
@@ -43,6 +79,16 @@
                 "data_description": {
                     "scan_interval": "Fréquence de lecture de l'état des unités. Un intervalle plus long réduit le trafic sur la passerelle, mais les changements effectués ailleurs mettent plus de temps à apparaître."
                 }
+            }
+        }
+    },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "Paire, 1 bit d'arrêt",
+                "odd_1": "Impaire, 1 bit d'arrêt",
+                "none_2": "Aucune, 2 bits d'arrêt",
+                "none_1": "Aucune, 1 bit d'arrêt"
             }
         }
     },

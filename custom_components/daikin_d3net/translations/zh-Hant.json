@@ -8,10 +8,18 @@
             "already_configured": "裝置已設定完成",
             "cannot_connect": "連線失敗",
             "unknown": "未預期錯誤",
-            "name_exists": "此前綴已被其他項目使用"
+            "name_exists": "此前綴已被其他項目使用",
+            "device_in_use": "此序列埠已被其他設定使用"
         },
         "step": {
             "user": {
+                "title": "大金轉接器如何連接？",
+                "menu_options": {
+                    "network": "網路閘道器",
+                    "serial": "序列埠"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Modbus 閘道器位址",
                     "name": "大金 Modbus 實體前綴",
@@ -21,14 +29,42 @@
                 },
                 "title": "輸入 DIII-Net Modbus 閘道器的連線資訊"
             },
+            "serial": {
+                "title": "輸入 DIII-Net 轉接器的序列埠連線資訊",
+                "description": "速率、同位元和停止位元必須與轉接器上的開關一致。",
+                "data": {
+                    "name": "大金 Modbus 實體前綴",
+                    "device": "序列埠",
+                    "d3net_slave": "Modbus 從站 ID",
+                    "baudrate": "速率",
+                    "framing": "同位元和停止位元"
+                }
+            },
             "reconfigure": {
-                "title": "更新 DIII-Net Modbus 閘道器的連線資訊",
+                "title": "大金轉接器現在如何連接？",
                 "description": "實體前綴無法變更。",
+                "menu_options": {
+                    "reconfigure_network": "網路閘道器",
+                    "reconfigure_serial": "序列埠"
+                }
+            },
+            "reconfigure_network": {
+                "title": "更新 DIII-Net Modbus 閘道器的連線資訊",
                 "data": {
                     "host": "Modbus 閘道器位址",
                     "port": "Modbus 閘道器連接埠",
                     "d3net_slave": "Modbus 從站 ID",
                     "modbus_protocol": "Modbus 通訊協定"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "更新 DIII-Net 轉接器的序列埠連線資訊",
+                "description": "速率、同位元和停止位元必須與轉接器上的開關一致。",
+                "data": {
+                    "device": "序列埠",
+                    "d3net_slave": "Modbus 從站 ID",
+                    "baudrate": "速率",
+                    "framing": "同位元和停止位元"
                 }
             }
         }
@@ -43,6 +79,16 @@
                 "data_description": {
                     "scan_interval": "讀取設備狀態的頻率。間隔越長，閘道器的通訊量越少，但在其他地方所做的變更需要更長時間才會顯示。"
                 }
+            }
+        }
+    },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "偶同位，1 個停止位元",
+                "odd_1": "奇同位，1 個停止位元",
+                "none_2": "無同位，2 個停止位元",
+                "none_1": "無同位，1 個停止位元"
             }
         }
     },

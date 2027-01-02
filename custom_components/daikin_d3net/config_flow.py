@@ -19,7 +19,13 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, CONF_SCAN_INTERVAL
+from homeassistant.const import (
+    CONF_DEVICE,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_SCAN_INTERVAL,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
@@ -29,10 +35,14 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    SerialPortSelector,
 )
 
 from . import modbus_params
 from .const import (
+    BAUDRATES,
+    CONF_BAUDRATE,
+    CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
     CONNECTION_TEST_TIMEOUT,
@@ -41,6 +51,7 @@ from .const import (
     DEFAULT_SLAVE,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    FRAMINGS,
     MAX_UPDATE_INTERVAL,
     MIN_UPDATE_INTERVAL,
     PROTOCOL_RTU_OVER_TCP,
@@ -53,9 +64,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # The settings that tell one adapter from another. It doesn't report any serial
 # number, and an address can change, so entries have no unique id.
-ADAPTER_KEYS = (CONF_HOST, CONF_PORT, CONF_SLAVE)
+ADAPTER_KEYS = (CONF_HOST, CONF_PORT, CONF_DEVICE, CONF_SLAVE)
 
-CONNECTION_SCHEMA = vol.Schema(
+NETWORK_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
         vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
@@ -72,9 +83,38 @@ CONNECTION_SCHEMA = vol.Schema(
     }
 )
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
-    {vol.Optional(CONF_NAME, default=DEFAULT_NAME): str}
-).extend(CONNECTION_SCHEMA.schema)
+SERIAL_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_DEVICE): SerialPortSelector(),
+        vol.Required(CONF_SLAVE, default=DEFAULT_SLAVE): vol.All(
+            NumberSelector(
+                NumberSelectorConfig(min=1, max=15, mode=NumberSelectorMode.BOX)
+            ),
+            vol.Coerce(int),
+        ),
+        vol.Required(CONF_BAUDRATE, default=str(BAUDRATES[0])): vol.All(
+            SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        {"value": str(rate), "label": f"{rate} bps"}
+                        for rate in BAUDRATES
+                    ],
+                    mode=SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Coerce(int),
+        ),
+        vol.Required(CONF_FRAMING, default=next(iter(FRAMINGS))): SelectSelector(
+            SelectSelectorConfig(
+                options=list(FRAMINGS),
+                translation_key=CONF_FRAMING,
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
+    }
+)
+
+NAME_SCHEMA = vol.Schema({vol.Optional(CONF_NAME, default=DEFAULT_NAME): str})
 
 OPTIONS_SCHEMA = vol.Schema(
     {
@@ -94,8 +134,10 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
-async def async_can_connect(hass: HomeAssistant, config: Mapping[str, Any]) -> bool:
-    """Return True if a Daikin gateway answers on these connection settings."""
+async def async_test_connection(
+    hass: HomeAssistant, config: Mapping[str, Any]
+) -> str | None:
+    """Return the error if no Daikin adapter answers on these connection settings."""
     try:
         async with (
             asyncio.timeout(CONNECTION_TEST_TIMEOUT),
@@ -104,15 +146,18 @@ async def async_can_connect(hass: HomeAssistant, config: Mapping[str, Any]) -> b
             ) as modbus,
         ):
             await D3netGateway(modbus).async_read(SystemStatus)
-    except (ModbusError, HomeAssistantError) as ex:
+    except ModbusError as ex:
         _LOGGER.warning("Connection test failed: %s", ex)
-        return False
+        return "cannot_connect"
     except TimeoutError:
         _LOGGER.warning(
             "Connection test timed out after %s seconds", CONNECTION_TEST_TIMEOUT
         )
-        return False
-    return True
+        return "cannot_connect"
+    except HomeAssistantError as ex:
+        _LOGGER.warning("Connection test failed: %s", ex)
+        return "device_in_use"
+    return None
 
 
 class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -146,25 +191,76 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
             other.data[CONF_NAME] == user_input[CONF_NAME] for other in others
         ):
             return {CONF_NAME: "name_exists"}
-        # The test makes another connection if the port or protocol is different.
-        # Some gateways mix up the responses of two, so keep the entries that
-        # could be using this one off it.
+        error = await self._async_test(user_input, entry)
+        return {"base": error} if error else {}
+
+    async def _async_test(
+        self, user_input: dict[str, Any], entry: ConfigEntry | None
+    ) -> str | None:
+        """Test connection settings, and return the error if they don't work.
+
+        The test makes another connection if the port or protocol is different.
+        Some gateways mix up the responses of two, so keep the entries that
+        could be using this one off it.
+        """
+        if entry is not None and entry.state in (
+            ConfigEntryState.LOADED,
+            ConfigEntryState.SETUP_RETRY,
+        ):
+            old, new = modbus_params(entry.data), modbus_params(user_input)
+            if old.endpoint == new.endpoint and old != new:
+                return await self._async_test_unloaded(user_input, entry)
+
+        host = user_input.get(CONF_HOST)
         async with AsyncExitStack() as paused:
-            for loaded in entries:
+            for loaded in self.hass.config_entries.async_entries(DOMAIN):
                 if loaded.state is ConfigEntryState.LOADED and (
-                    loaded is entry or loaded.data[CONF_HOST] == user_input[CONF_HOST]
+                    loaded is entry or (host and loaded.data.get(CONF_HOST) == host)
                 ):
                     await paused.enter_async_context(
                         loaded.runtime_data.gateway.async_paused()
                     )
-            if not await async_can_connect(self.hass, user_input):
-                return {"base": "cannot_connect"}
-        return {}
+            return await async_test_connection(self.hass, user_input)
+
+    async def _async_test_unloaded(
+        self, user_input: dict[str, Any], entry: ConfigEntry
+    ) -> str | None:
+        """Test new settings for the serial port that an entry has open.
+
+        It can't be opened with other settings until the entry lets go of it.
+        """
+        error: str | None = "cannot_connect"
+        try:
+            if await self.hass.config_entries.async_unload(entry.entry_id):
+                error = await async_test_connection(self.hass, user_input)
+        finally:
+            # Saving the settings loads it otherwise
+            if error:
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return error
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle the initial step."""
+        """Choose how the adapter is connected."""
+        return self.async_show_menu(step_id="user", menu_options=["network", "serial"])
+
+    async def async_step_network(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add an adapter behind a modbus gateway."""
+        return await self._async_add("network", NETWORK_SCHEMA, user_input)
+
+    async def async_step_serial(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add an adapter on a serial port."""
+        return await self._async_add("serial", SERIAL_SCHEMA, user_input)
+
+    async def _async_add(
+        self, step_id: str, schema: vol.Schema, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Show the form for a new entry, or create it."""
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = await self._async_validate(user_input)
@@ -172,15 +268,39 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=user_input[CONF_NAME], data=user_input
                 )
-
-        return self.async_show_form(
-            step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+        return self._show_form(
+            step_id, NAME_SCHEMA.extend(schema.schema), user_input, errors
         )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the connection settings of an existing entry.
+        """Choose how the adapter of an existing entry is connected now."""
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=["reconfigure_network", "reconfigure_serial"],
+        )
+
+    async def async_step_reconfigure_network(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connect an existing entry through a modbus gateway."""
+        return await self._async_reconfigure(
+            "reconfigure_network", NETWORK_SCHEMA, user_input
+        )
+
+    async def async_step_reconfigure_serial(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connect an existing entry through a serial port."""
+        return await self._async_reconfigure(
+            "reconfigure_serial", SERIAL_SCHEMA, user_input
+        )
+
+    async def _async_reconfigure(
+        self, step_id: str, schema: vol.Schema, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        """Show the connection settings of an existing entry, or change them.
 
         The name isn't offered because the unique ids of the devices and
         entities are built from it, so changing it would orphan them.
@@ -190,16 +310,30 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = await self._async_validate(user_input, entry)
             if not errors:
-                # Entries used to have the host as their unique id
+                # Entries used to have the host as their unique id. The data is
+                # replaced, as the other kind of connection has other settings.
                 return self.async_update_reload_and_abort(
-                    entry, unique_id=None, data_updates=user_input
+                    entry,
+                    unique_id=None,
+                    data={CONF_NAME: entry.data[CONF_NAME], **user_input},
                 )
+        return self._show_form(step_id, schema, user_input or entry.data, errors)
 
+    def _show_form(
+        self,
+        step_id: str,
+        schema: vol.Schema,
+        values: Mapping[str, Any] | None,
+        errors: dict[str, str],
+    ) -> ConfigFlowResult:
+        """Show a form, filled in with the values it has."""
+        values = dict(values or {})
+        if CONF_BAUDRATE in values:
+            # The options of a selector are text
+            values[CONF_BAUDRATE] = str(values[CONF_BAUDRATE])
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=self.add_suggested_values_to_schema(
-                CONNECTION_SCHEMA, user_input or entry.data
-            ),
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, values),
             errors=errors,
         )
 

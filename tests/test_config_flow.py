@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 import json
 import pathlib
 import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -23,6 +22,7 @@ from homeassistant.config_entries import (  # noqa: E402
     ConfigEntryState,
 )
 from homeassistant.const import (  # noqa: E402
+    CONF_DEVICE,
     CONF_HOST,
     CONF_NAME,
     CONF_PORT,
@@ -37,6 +37,8 @@ from homeassistant.helpers import (  # noqa: E402
 
 from custom_components.daikin_d3net import config_flow, diagnostics  # noqa: E402
 from custom_components.daikin_d3net.const import (  # noqa: E402
+    CONF_BAUDRATE,
+    CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
     DOMAIN,
@@ -60,6 +62,13 @@ NEW = {
     CONF_PORT: 8899,
     CONF_SLAVE: 2,
     CONF_PROTOCOL: PROTOCOL_RTU_OVER_TCP,
+}
+
+SERIAL = {
+    CONF_DEVICE: "/dev/serial/by-id/usb-FTDI_A10K",
+    CONF_SLAVE: 1,
+    CONF_BAUDRATE: "9600",
+    CONF_FRAMING: "even_1",
 }
 
 
@@ -88,6 +97,8 @@ async def home_assistant(config_dir):
     """Start enough of Home Assistant to set up config entries."""
     hass = HomeAssistant(str(config_dir))
     hass.config.skip_pip = True
+    # It is only for listing serial ports, and would start the web server
+    hass.config.components.add("usb")
     loader.async_setup(hass)
     hass.config_entries = ConfigEntries(hass, {})
     assert await bootstrap.async_load_base_functionality(hass)
@@ -99,11 +110,12 @@ async def home_assistant(config_dir):
 
 async def submit_setup(hass, name, settings):
     """Submit the setup form."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": SOURCE_USER}, data={CONF_NAME: name, **settings}
-    )
-    await hass.async_block_till_done()
-    return result
+    flow = hass.config_entries.flow
+    menu = await flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert menu["type"] is FlowResultType.MENU
+    step = "serial" if CONF_DEVICE in settings else "network"
+    form = await flow.async_configure(menu["flow_id"], {"next_step_id": step})
+    return await submit(hass, form, {CONF_NAME: name, **settings})
 
 
 async def add_entry(hass, name, settings):
@@ -115,13 +127,17 @@ async def add_entry(hass, name, settings):
     return entry
 
 
-async def open_form(hass, entry):
+async def open_form(hass, entry, kind="network"):
     """Open the reconfigure form."""
-    form = await hass.config_entries.flow.async_init(
+    flow = hass.config_entries.flow
+    menu = await flow.async_init(
         DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
     )
+    assert menu["type"] is FlowResultType.MENU
+    step = f"reconfigure_{kind}"
+    form = await flow.async_configure(menu["flow_id"], {"next_step_id": step})
     assert form["type"] is FlowResultType.FORM
-    assert form["step_id"] == "reconfigure"
+    assert form["step_id"] == step
     return form
 
 
@@ -530,11 +546,10 @@ def test_another_port_of_a_gateway_is_tested_without_overlap(
     async def run():
         async with home_assistant(tmp_path) as hass:
             entry = await add_entry(hass, "Daikin", OLD)
+            flow = config_flow.D3netConfigFlow()
+            flow.hass = hass
             result = await asyncio.gather(
-                config_flow.D3netConfigFlow._async_validate(
-                    SimpleNamespace(hass=hass),
-                    {**OLD, CONF_NAME: "Other", CONF_PORT: 503},
-                ),
+                flow._async_validate({**OLD, CONF_NAME: "Other", CONF_PORT: 503}),
                 *(entry.runtime_data.async_refresh() for _ in range(3)),
             )
             assert result[0] == {}
@@ -583,3 +598,137 @@ def test_setup_and_command_over_a_real_connection(tmp_path, fake_client, protoco
             assert server.open == 0
 
     asyncio.run(run())
+
+
+def test_serial_setup_uses_the_settings(tmp_path, clients):
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            settings = {**SERIAL, CONF_BAUDRATE: "19200", CONF_FRAMING: "none_2"}
+            entry = await add_entry(hass, "Daikin", settings)
+            assert entry.data == {
+                CONF_NAME: "Daikin",
+                **settings,
+                CONF_BAUDRATE: 19200,
+            }
+            form = await open_form(hass, entry, "serial")
+            shown = {
+                str(key): key.description["suggested_value"]
+                for key in form["data_schema"].schema
+            }
+            assert shown == settings
+            report = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+            assert "FTDI" not in json.dumps(report)
+
+    asyncio.run(run())
+    for params in clients:
+        assert (params.device, params.framer) == (SERIAL[CONF_DEVICE], "rtu")
+        assert (params.baudrate, params.parity, params.stopbits) == (19200, "N", 2)
+
+
+@pytest.mark.parametrize(
+    "change", [{CONF_SLAVE: 0}, {CONF_SLAVE: 16}, {CONF_BAUDRATE: "4800"}]
+)
+def test_serial_settings_the_adapter_does_not_have(tmp_path, clients, change):
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            with pytest.raises(InvalidData):
+                await submit_setup(hass, "Daikin", {**SERIAL, **change})
+
+    asyncio.run(run())
+
+
+def test_adapters_on_one_serial_port(tmp_path, clients):
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            await add_entry(hass, "Daikin", SERIAL)
+            result = await submit_setup(hass, "Other", SERIAL)
+            assert result["errors"] == {"base": "already_configured"}
+            # They are on the same line, so they have the same speed
+            other = {**SERIAL, CONF_SLAVE: 2}
+            result = await submit_setup(
+                hass, "Other", {**other, CONF_BAUDRATE: "19200"}
+            )
+            assert result["errors"] == {"base": "device_in_use"}
+            await add_entry(hass, "Other", other)
+
+    asyncio.run(run())
+    # One for the first test, and one that the entries share
+    assert len(clients) == 2
+
+
+def test_changes_from_a_gateway_to_serial_and_back(tmp_path, clients):
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", OLD)
+            before = registered(hass, entry)
+            for kind, settings in (("serial", SERIAL), ("network", NEW)):
+                form = await open_form(hass, entry, kind)
+                result = await submit(hass, form, settings)
+                assert result["reason"] == "reconfigure_successful"
+                assert entry.state is ConfigEntryState.LOADED
+                # Without the settings of the other kind
+                assert entry.data.keys() == {CONF_NAME, *settings}
+                assert registered(hass, entry) == before
+
+    asyncio.run(run())
+
+
+def test_changes_the_speed_of_the_port_it_has_open(tmp_path, clients, fake_client):
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", SERIAL)
+            faster = {**SERIAL, CONF_BAUDRATE: "19200"}
+            fake_client.wrong_reads = 2
+            form = await submit(hass, await open_form(hass, entry, "serial"), faster)
+            assert form["errors"] == {"base": "cannot_connect"}
+            # It goes back to the settings that it had
+            assert entry.data[CONF_BAUDRATE] == 9600
+            assert entry.state is ConfigEntryState.LOADED
+            assert clients[-1].baudrate == 9600
+
+            result = await submit(hass, form, faster)
+            assert result["reason"] == "reconfigure_successful"
+            assert entry.state is ConfigEntryState.LOADED
+            assert clients[-1].baudrate == 19200
+
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a virtual serial port")
+def test_setup_over_a_real_serial_port(tmp_path, fake_client):
+    from test_link import serial_port
+
+    fake_client.set_input(0, [1, 1])
+    fake_client.set_input(1000, [0xD517, 0x1220, 0x0E1C])
+    fake_client.set_input(2000, [1, 0x0202, 240, 0, 232, 0])
+
+    async def run():
+        async with serial_port() as (server, device), home_assistant(tmp_path) as hass:
+            server.input = fake_client.input
+            entry = await add_entry(hass, "Daikin", {**SERIAL, CONF_DEVICE: device})
+            assert states(hass, entry)["Daikin 1-00 Temperature"].state == "23.2"
+            await entry.runtime_data.async_refresh()
+            assert entry.runtime_data.last_update_success
+            await hass.config_entries.async_unload(entry.entry_id)
+
+    asyncio.run(run())
+
+
+LANGUAGES = sorted(pathlib.Path(config_flow.__file__).parent.glob("translations/*"))
+
+
+@pytest.mark.parametrize("path", LANGUAGES, ids=lambda path: path.stem)
+def test_every_form_has_its_texts_in_every_language(path):
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    steps = texts["config"]["step"]
+    for menu, prefix in (("user", ""), ("reconfigure", "reconfigure_")):
+        options = {f"{prefix}network", f"{prefix}serial"}
+        assert set(steps[menu]["menu_options"]) == options
+    for kind in ("network", "serial"):
+        schema = getattr(config_flow, f"{kind.upper()}_SCHEMA").schema
+        fields = {str(key) for key in schema}
+        assert set(steps[f"reconfigure_{kind}"]["data"]) == fields
+        assert set(steps[kind]["data"]) == fields | {CONF_NAME}
+    assert set(texts["selector"][CONF_FRAMING]["options"]) == set(config_flow.FRAMINGS)
+    errors = {"already_configured", "cannot_connect", "device_in_use", "name_exists"}
+    assert errors <= set(texts["config"]["error"])

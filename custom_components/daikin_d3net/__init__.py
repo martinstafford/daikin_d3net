@@ -9,11 +9,19 @@ from typing import Any
 from modbus_connection import ModbusError, ModbusSerialParams, ModbusTcpParams
 
 from homeassistant.components.modbus import async_get_unit
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, Platform
+from homeassistant.const import CONF_DEVICE, CONF_HOST, CONF_NAME, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 
-from .const import CONF_PROTOCOL, CONF_SLAVE, DOMAIN, PROTOCOL_TCP
+from .const import (
+    CONF_BAUDRATE,
+    CONF_FRAMING,
+    CONF_PROTOCOL,
+    CONF_SLAVE,
+    DOMAIN,
+    FRAMINGS,
+    PROTOCOL_TCP,
+)
 from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.gateway import D3netGateway
 
@@ -31,7 +39,15 @@ PLATFORMS: list[Platform] = [
 
 
 def modbus_params(config: Mapping[str, Any]) -> ModbusTcpParams | ModbusSerialParams:
-    """Return how to connect to the modbus gateway in a set of connection settings."""
+    """Return how to connect with a set of connection settings."""
+    if CONF_DEVICE in config:
+        parity, stopbits = FRAMINGS[config[CONF_FRAMING]]
+        return ModbusSerialParams(
+            device=config[CONF_DEVICE],
+            baudrate=config[CONF_BAUDRATE],
+            parity=parity,
+            stopbits=stopbits,
+        )
     host, port = config[CONF_HOST], config[CONF_PORT]
     if config.get(CONF_PROTOCOL, PROTOCOL_TCP) == PROTOCOL_TCP:
         return ModbusTcpParams(host=host, port=port)

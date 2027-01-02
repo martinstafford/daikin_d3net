@@ -7,7 +7,7 @@ Home Assistant custom component to integrate with the Daikin DTA116A51 DIII-Net/
 
 Developed against a VRV IV-S system, DTA116A51 and Modbus RTU/TCP gateway. 
 
-It currently supports communication over **Modbus TCP** and **Modbus RTU** over TCP. Unfortunately, the DCPA01 is not supported and no documentation is available.
+It supports **Modbus TCP** and **Modbus RTU over TCP**, through a network gateway, and **serial Modbus RTU**, through a USB to RS-485 converter. Unfortunately, the DCPA01 is not supported and no documentation is available.
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
@@ -78,15 +78,22 @@ OR
 
 Download the [latest release](https://github.com/martinstafford/daikin_d3net/releases) and place the content in the Home Assistant `config/custom_components/daikin_d3net` folder.
 
-After rebooting Home Assistant, this integration can be configured through the integration setup UI. The connection is tested before it is saved, so the gateway needs to be online.
+After rebooting Home Assistant, this integration can be configured through the integration setup UI. The connection is tested before it is saved, so the gateway or adapter needs to be online.
 
-Several adapters can share a Modbus gateway, each with its own slave ID. Add the integration once for each, with the same address and port but a different prefix. They take turns on one connection, along with any other Home Assistant integration that uses the same gateway through its Modbus integration.
+First choose how the adapter is connected:
+
+- **Network gateway**, for a Modbus TCP or Modbus RTU over TCP gateway.
+- **Serial port**, for a USB to RS-485 converter on the computer that runs Home Assistant. The speed, parity and stop bits have to match the switches on the adapter, which are 9600 bps, even parity and 1 stop bit when they are all off. This hasn't been tested with a real converter yet, so please report how it works with yours.
+
+See [hardware.md](hardware.md) for examples.
+
+Several adapters can share a Modbus gateway or a serial port, each with its own slave ID. Add the integration once for each, with the same connection settings but a different prefix. They take turns on one connection, along with any other Home Assistant integration that uses it through Home Assistant's Modbus integration.
 
 The connection stays open between polls. If something outside Home Assistant also uses the gateway, make sure that the gateway supports several connections.
 
 If the adapter is still starting up, the integration waits and tries again until it is ready.
 
-To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. The new settings are tested in the same way. The entity prefix can't be changed.
+To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. You can also change between a gateway and a serial port, and keep your entities. The new settings are tested in the same way. The entity prefix can't be changed.
 
 How often the units are polled, every 10 seconds by default, can be changed with Configure on the same page.
 

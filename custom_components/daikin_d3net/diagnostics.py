@@ -6,14 +6,15 @@ from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_HOST
+from homeassistant.const import CONF_DEVICE, CONF_HOST
 from homeassistant.core import HomeAssistant
 
 from .coordinator import D3netConfigEntry
 from .d3net.gateway import D3netUnit
 
-# The unique id of an older entry is its host
-TO_REDACT = {CONF_HOST, "unique_id"}
+# A serial port can have the serial number of its converter in its path, and the
+# unique id of an older entry is its host
+TO_REDACT = {CONF_DEVICE, CONF_HOST, "unique_id"}
 
 
 def _unit_diagnostics(unit: D3netUnit) -> dict[str, Any]:

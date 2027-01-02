@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+import os
 import struct
 
 import pytest
@@ -112,6 +113,37 @@ async def connected(rtu: bool):
     finally:
         await connection.close()
         listener.close()
+
+
+@asynccontextmanager
+async def serial_port():
+    """Return an adapter on a virtual serial port, and the port's path."""
+    import tty
+
+    ours, theirs = os.openpty()
+    tty.setraw(theirs)
+    loop = asyncio.get_running_loop()
+    reader = asyncio.StreamReader()
+    incoming, _ = await loop.connect_read_pipe(
+        lambda: asyncio.StreamReaderProtocol(reader), os.fdopen(ours, "rb", 0)
+    )
+
+    class Writer:
+        write = staticmethod(lambda data: os.write(ours, data))
+        close = staticmethod(lambda: None)
+
+        async def drain(self):
+            pass
+
+    server = Server(rtu=True)
+    handling = asyncio.create_task(server.handle(reader, Writer()))
+    try:
+        yield server, os.ttyname(theirs)
+    finally:
+        handling.cancel()
+        await asyncio.gather(handling, return_exceptions=True)
+        incoming.close()
+        os.close(theirs)
 
 
 @pytest.fixture(autouse=True)

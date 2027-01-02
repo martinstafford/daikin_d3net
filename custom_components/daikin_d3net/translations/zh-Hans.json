@@ -8,10 +8,18 @@
             "already_configured": "设备已配置",
             "cannot_connect": "连接失败",
             "unknown": "意外错误",
-            "name_exists": "此前缀已被其他条目使用"
+            "name_exists": "此前缀已被其他条目使用",
+            "device_in_use": "该串口已被其他设置占用"
         },
         "step": {
             "user": {
+                "title": "大金适配器如何连接？",
+                "menu_options": {
+                    "network": "网络网关",
+                    "serial": "串口"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Modbus 网关地址",
                     "name": "大金 Modbus 实体前缀",
@@ -21,14 +29,42 @@
                 },
                 "title": "输入 DIII-Net Modbus 网关的连接信息"
             },
+            "serial": {
+                "title": "输入 DIII-Net 适配器的串口连接信息",
+                "description": "速率、校验位和停止位必须与适配器上的开关一致。",
+                "data": {
+                    "name": "大金 Modbus 实体前缀",
+                    "device": "串口",
+                    "d3net_slave": "Modbus 从站 ID",
+                    "baudrate": "速率",
+                    "framing": "校验位和停止位"
+                }
+            },
             "reconfigure": {
-                "title": "更新 DIII-Net Modbus 网关的连接信息",
+                "title": "大金适配器现在如何连接？",
                 "description": "实体前缀无法更改。",
+                "menu_options": {
+                    "reconfigure_network": "网络网关",
+                    "reconfigure_serial": "串口"
+                }
+            },
+            "reconfigure_network": {
+                "title": "更新 DIII-Net Modbus 网关的连接信息",
                 "data": {
                     "host": "Modbus 网关地址",
                     "port": "Modbus 网关端口",
                     "d3net_slave": "Modbus 从站 ID",
                     "modbus_protocol": "Modbus 协议"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "更新 DIII-Net 适配器的串口连接信息",
+                "description": "速率、校验位和停止位必须与适配器上的开关一致。",
+                "data": {
+                    "device": "串口",
+                    "d3net_slave": "Modbus 从站 ID",
+                    "baudrate": "速率",
+                    "framing": "校验位和停止位"
                 }
             }
         }
@@ -43,6 +79,16 @@
                 "data_description": {
                     "scan_interval": "读取设备状态的频率。间隔越长，网关的通信量越少，但在其他地方所做的更改需要更长时间才能显示。"
                 }
+            }
+        }
+    },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "偶校验，1 个停止位",
+                "odd_1": "奇校验，1 个停止位",
+                "none_2": "无校验，2 个停止位",
+                "none_1": "无校验，1 个停止位"
             }
         }
     },
