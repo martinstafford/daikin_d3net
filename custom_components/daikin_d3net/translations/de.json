@@ -182,6 +182,13 @@
                     "6j": "Hochleistungsfilter ersetzen",
                     "94": "Kommunikationsfehler zwischen Lüftungsgerät und Ventilatoreinheit"
                 }
+            },
+            "cool_heat_master": {
+                "state": {
+                    "undecided": "Nicht festgelegt",
+                    "slave": "Slave",
+                    "master": "Master"
+                }
             }
         }
     }

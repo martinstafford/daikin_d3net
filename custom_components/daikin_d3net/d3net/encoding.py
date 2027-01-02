@@ -4,6 +4,7 @@ import logging
 import time
 
 from .const import (
+    D3netCoolHeatMaster,
     D3netFanDirection,
     D3netFanDirectionCapability,
     D3netFanSpeed,
@@ -365,8 +366,16 @@ class UnitStatus(InputBase):
 
     @property
     def defrost(self) -> bool:
-        """Heat Status."""
+        """Defrost or hot start status. The two share a bit."""
         return self._decode_bit(29)
+
+    @property
+    def cool_heat_master(self) -> D3netCoolHeatMaster | None:
+        """Whether the unit is the cool/heat master, or None for an unknown value."""
+        try:
+            return D3netCoolHeatMaster(self._decode_uint(30, 2))
+        except ValueError:
+            return None
 
     @property
     def temp_setpoint(self) -> float:

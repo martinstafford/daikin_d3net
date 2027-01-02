@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import logging
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
@@ -10,8 +14,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .__init__ import D3netCoordinator
 from .const import MODE_DAIKIN_HA, MODE_HA_TEXT, OPERATION_MODE_ICONS
+from .d3net.const import D3netCoolHeatMaster
 from .d3net.gateway import D3netUnit
-from .entity import D3netEntity
+from .entity import D3netEntity, D3netSystemEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,12 +26,13 @@ async def async_setup_entry(
 ) -> None:
     """Initialize all the Climate Entities."""
     coordinator: D3netCoordinator = entry.runtime_data
-    entities = []
+    entities: list[SensorEntity] = [D3netSensorUnitsCalling(coordinator)]
     for unit in coordinator.gateway.units:
         entities.append(D3netSensorTemperature(coordinator, unit))
         entities.append(D3netSensorState(coordinator, unit))
         entities.append(D3netSensorErrorCode(coordinator, unit))
         entities.append(D3netSensorErrorDescription(coordinator, unit))
+        entities.append(D3netSensorCoolHeatMaster(coordinator, unit))
     async_add_entities(entities)
 
 
@@ -117,3 +123,39 @@ class D3netSensorErrorDescription(D3netEntity, SensorEntity):
         """The state for the error code, or None if not read yet."""
         errors = self._unit.errors
         return None if errors is None else (errors.error_code or "none").lower()
+
+
+class D3netSensorCoolHeatMaster(D3netEntity, SensorEntity):
+    """Sensor object for which unit can change between cooling and heating."""
+
+    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
+        """Initialize custom properties for this sensor."""
+        super().__init__(coordinator, unit)
+        self._attr_device_class = SensorDeviceClass.ENUM
+        self._attr_options = [state.name.lower() for state in D3netCoolHeatMaster]
+        self._attr_translation_key = "cool_heat_master"
+        self._attr_name = self._unit_name + " Cool/Heat Master"
+        self._attr_unique_id = self._attr_name
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        self._attr_icon = "mdi:sun-snowflake-variant"
+
+    @property
+    def native_value(self) -> str | None:
+        """Whether the unit is the master."""
+        master = self._unit.status.cool_heat_master
+        return None if master is None else master.name.lower()
+
+
+class D3netSensorUnitsCalling(D3netSystemEntity, SensorEntity):
+    """Sensor object for the number of units calling for heating or cooling."""
+
+    def __init__(self, coordinator: D3netCoordinator) -> None:
+        """Initialize custom properties for this sensor."""
+        super().__init__(coordinator, "units_calling", "Units Calling")
+        self._attr_state_class = SensorStateClass.MEASUREMENT
+        self._attr_icon = "mdi:thermostat"
+
+    @property
+    def native_value(self) -> int:
+        """Number of units that are calling."""
+        return sum(unit.demand for unit in self._units)

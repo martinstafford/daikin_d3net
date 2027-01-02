@@ -40,6 +40,9 @@ def coordinator(fake_client):
     asyncio.run(gateway.async_update())
     return SimpleNamespace(
         gateway=gateway,
+        system_name="Daikin System",
+        config_entry=SimpleNamespace(entry_id="abc"),
+        system_device_info={"name": "Daikin System"},
         device_name=lambda unit: f"Daikin {unit.unit_id}",
         device_info=lambda unit: {"name": f"Daikin {unit.unit_id}"},
     )
@@ -56,7 +59,8 @@ def _entities(platform, coordinator):
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_platform_sets_up_entities_with_a_state(platform, coordinator):
     entities = _entities(platform, coordinator)
-    assert {entity.name[:11] for entity in entities} == {"Daikin 1-02", "Daikin 1-07"}
+    devices = {entity.device_info["name"] for entity in entities}
+    assert devices - {"Daikin System"} == {"Daikin 1-02", "Daikin 1-07"}
     if STATE[platform]:
         for entity in entities:
             assert getattr(entity, STATE[platform]) is not None
@@ -66,6 +70,16 @@ def test_unique_ids_do_not_clash(coordinator):
     for platform in PLATFORMS:
         ids = [entity.unique_id for entity in _entities(platform, coordinator)]
         assert len(ids) == len(set(ids))
+
+
+def test_filter_warning_is_listed_with_the_sensors(coordinator):
+    # Home Assistant lists entities with a category separately
+    categories = {
+        entity.name.removeprefix("Daikin 1-02 "): entity.entity_category
+        for entity in _entities("binary_sensor", coordinator)
+    }
+    assert categories["Filter Warning"] is None
+    assert categories["Problem"] == "diagnostic"
 
 
 def test_config_flow_imports():

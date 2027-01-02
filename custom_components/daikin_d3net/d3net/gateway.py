@@ -106,6 +106,19 @@ class D3netGateway:
         )
 
     @property
+    def lost_units(self) -> list[str]:
+        """IDs of the units that the adapter has lost contact with.
+
+        Includes the ones that discovery left out because of it.
+        """
+        indexes = [*self._skipped, *(unit.index for unit in self._units or [])]
+        return [
+            format_unit_id(index)
+            for index in sorted(indexes)
+            if not self.communicating(index)
+        ]
+
+    @property
     def skipped_unit_returned(self) -> bool:
         """Whether a unit that discovery left out can now be discovered."""
         return any(self.communicating(index) for index in self._skipped)
@@ -445,6 +458,11 @@ class D3netUnit:
     def communicating(self) -> bool:
         """Whether the adapter is in contact with the unit."""
         return self._gateway.communicating(self._index)
+
+    @property
+    def demand(self) -> bool:
+        """Whether the unit is calling for heating or cooling."""
+        return self._status.power and self._status.thermo
 
     @property
     def errors(self) -> UnitError | None:

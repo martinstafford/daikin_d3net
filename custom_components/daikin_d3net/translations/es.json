@@ -182,6 +182,13 @@
                     "6j": "Sustituir el filtro de alta eficiencia",
                     "94": "Fallo de comunicación entre la unidad de ventilación y el ventilador"
                 }
+            },
+            "cool_heat_master": {
+                "state": {
+                    "undecided": "Sin definir",
+                    "slave": "Esclavo",
+                    "master": "Maestro"
+                }
             }
         }
     }

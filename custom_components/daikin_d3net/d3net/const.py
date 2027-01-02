@@ -59,6 +59,14 @@ class D3netFanDirection(Enum):
     Swing = 7
 
 
+class D3netCoolHeatMaster(Enum):
+    """Whether a unit can change the system between cooling and heating."""
+
+    UNDECIDED = 0
+    SLAVE = 1
+    MASTER = 2
+
+
 class D3netRegisterType(Enum):
     """Type of Modbus resgister."""
 

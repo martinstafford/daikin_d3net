@@ -425,7 +425,8 @@ def test_lost_unit_is_unavailable_and_says_why(tmp_path, clients, fake_client):
 
     lost, back = asyncio.run(run())
     assert lost.pop("Daikin 1-00 Communication").state == "off"
-    assert {state.state for state in lost.values()} == {"unavailable"}
+    unit = {state.state for key, state in lost.items() if key.startswith("Daikin 1-00")}
+    assert unit == {"unavailable"}
     assert back["Daikin 1-00 Communication"].state == "on"
     assert back["Daikin 1-00 Temperature"].state == "23.2"
 

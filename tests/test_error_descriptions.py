@@ -15,6 +15,9 @@ sys.path.insert(0, str(ROOT))
 from homeassistant.helpers.translation import async_get_translations  # noqa: E402
 
 from custom_components.daikin_d3net.const import DOMAIN  # noqa: E402
+from custom_components.daikin_d3net.d3net.const import (  # noqa: E402
+    D3netCoolHeatMaster,
+)
 from custom_components.daikin_d3net.d3net.encoding import UnitError  # noqa: E402
 from custom_components.daikin_d3net.sensor import (  # noqa: E402
     D3netSensorErrorDescription,
@@ -43,6 +46,13 @@ def test_every_language_has_every_code(path):
     meanings = _meanings(path)
     assert set(meanings) == set(_meanings(TRANSLATIONS / "en.json"))
     assert all(meaning.strip() for meaning in meanings.values())
+
+
+@pytest.mark.parametrize("path", LANGUAGES, ids=lambda path: path.stem)
+def test_every_language_has_the_cool_heat_master_states(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    states = data["entity"]["sensor"]["cool_heat_master"]["state"]
+    assert set(states) == {state.name.lower() for state in D3netCoolHeatMaster}
 
 
 @pytest.mark.parametrize(

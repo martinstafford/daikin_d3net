@@ -182,6 +182,13 @@
                     "6j": "Replace the high efficiency filter",
                     "94": "Communication fault between ventilation unit and fan unit"
                 }
+            },
+            "cool_heat_master": {
+                "state": {
+                    "undecided": "Not decided",
+                    "slave": "Slave",
+                    "master": "Master"
+                }
             }
         }
     }

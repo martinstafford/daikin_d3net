@@ -11,6 +11,27 @@ It currently supports communication over **Modbus TCP** and **Modbus RTU** over 
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
+### Unit status
+
+As well as its controls and temperature, each unit has:
+
+- **Demand**, on when the unit is calling for heating or cooling.
+- **Defrost or Hot Start**, on during either. The adapter doesn't say which.
+- **Fan Running**, **Heater** and **Cool/Heat Master**, as diagnostic entities. Only the cool/heat master can change the system between cooling and heating.
+
+### System
+
+A device named after the entity prefix, such as Daikin System, covers the adapter and all its units:
+
+- **Units Calling** and **Demand** are the number of units with demand, and whether there are any. They don't show whether the compressor is running, which the adapter doesn't report.
+- **Problem** is on when any unit has a problem or the adapter has lost contact with it. Its attributes list the units.
+- **Adapter Ready** is off while the adapter is starting up.
+- **Other Controller Present** is on when there is another central controller on the DIII-Net bus.
+
+Opening **Demand** or **Problem** shows the units that are calling or have a problem.
+
+If several outdoor units share an adapter they share this device, as the adapter doesn't say which units belong to which.
+
 ### Errors
 
 Each unit has diagnostic entities for its error information:
