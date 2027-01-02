@@ -48,7 +48,9 @@ Bits 4 to 7 of the first holding register must be 6 for the fan speed and direct
 
 ### Filter reset
 
-Writing 15 to the field clears the filter sign. It has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` turns it off in the next copy or command, which for a poll is after `CACHE_WRITE` seconds.
+Writing 15 to the field clears the filter sign. It has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` turns it off in the next copy or command, which for a poll is after `CACHE_WRITE` seconds. It [hasn't worked on a real unit](#filter-reset-doesnt-clear-the-warning) yet.
+
+The warning and the reset have the same address and bits, but the warning is in an input register (32002) and the reset in a holding register (42002).
 
 ### Modes
 
@@ -80,6 +82,23 @@ Only ordinary units have been tested on real hardware.
 - **Wrong responses.** A few times a day it answers a read as if it had been another kind. The same read then works, so requests are repeated once.
 - **Late responses.** An RTU response doesn't say what it answers. After a request that was given up on, the connection is dropped first, or the late response could be taken for another unit's.
 - **Normal operation bit.** The specification says it is off during an error, but units have been seen running well with it off. Only a *change* of it is used, to read errors early.
-- **Fan running bit.** It was off in registers captured from a unit that was cooling, so don't work out other states from it.
+- **Fan running bit.** It was off in registers captured from a unit that was cooling, so don't work out other states from it. See [Demand, Fan Running and Heater](#demand-fan-running-and-heater).
 - **Fan speed is slow to come back.** This is why `CACHE_WRITE` is as long as it is.
-- **Gateways that mix up clients.** Some network gateways confuse two connections, so the connection test pauses polling (`async_paused`) where the two could overlap.
+- **Gateways that mix up clients.** Some network gateways send one connection the responses of another. Within one Home Assistant the connection is shared, and the connection test pauses polling (`async_paused`) where two could overlap. Nothing protects against a second Home Assistant, or another program, on the same gateway. It happened with a development copy: the log filled with unknown or unexpected responses, setup failed at times, and one unit was given another's fan speed, as the other's status was taken for its own and copied to its holding registers.
+
+## Not confirmed on real hardware
+
+### Filter reset doesn't clear the warning
+
+On 30 December 2026 the maintainer tried a version that wrote 15 and left it until the next poll, at least 35 seconds later, as the code does now. The log showed both writes, but the warning stayed on. The version before it, which turned the reset off with a second write, was reported as not working either. So the cause is unlikely to be a reset that is too short. The register, bits and value agree with both documents. No later try is recorded, so update this after one.
+
+Resetting the sign at a wall controller does turn the warning off in Home Assistant, as the maintainer has confirmed. So the status is read correctly and the adapter keeps it up to date. What fails is the command: either the adapter doesn't send it, or the unit ignores it.
+
+To tell which, watch the adapter's H1P LED while pressing Filter Reset with a warning on, and compare it with a change of setpoint. It lights when the adapter sends a command to the bus.
+
+- If it doesn't light, the adapter ignores the write. Try writing only the second holding register, as all three are written together now.
+- If it does, the unit ignores the command, which could depend on the model.
+
+### Demand, Fan Running and Heater
+
+These bits (`thermo`, `fan` and `heat`) have been off in every register dump from real units seen so far. Only one of those was from a unit that was on, and its room was already below the setpoint. Climate's idle action and the system's Demand and Units Calling depend on `thermo`. To check, cool a room from well above the setpoint for a few minutes, then download diagnostics. In the first register of the unit's status, the 9th, 10th and 11th digits are demand, heater and fan.

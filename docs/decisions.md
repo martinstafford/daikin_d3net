@@ -10,11 +10,23 @@ Choices that look like mistakes, or go against a Home Assistant guideline, but a
 
 **Climate shows Daikin's auto as `heat_cool`.** Home Assistant's `auto` is for modes where the user can't set the temperature. It was `auto` up to v2.0.1. The Mode and State entities still say Auto.
 
+**"Slave ID" and "Cool/Heat Master" are the names on purpose.** They were replaced with other words once, and the maintainer had that reverted. They are also Modbus's and Daikin's terms.
+
+**Filter Warning isn't a diagnostic entity**, unlike the errors. Someone in the house has to do something about it, and diagnostic entities are left out of automatic dashboards.
+
+**The system's groups only contain the units that are affected now**, and so change with each poll. They contained every unit at first, which looked as if units without a problem had one.
+
+**Ventilation units have no Climate entity.** They have no temperature or setpoint. Ventilation Mode and Ventilation Rate control them.
+
 **A setting can have more than one entity**, such as Climate and the Mode, Fan Speed and Power entities. They are for dashboards and automations that use one setting.
 
 **Cool/Heat Master, Defrost or Hot Start, Forced Off and the errors are on units, not on the system.** The adapter reports them per unit. There can be several masters, and defrost shares its bit with hot start of the unit itself. To show something for the whole system, add a group and keep the unit's entity.
 
-**Error Description's state is the code in lower case**, such as `c7`. Translations turn it into the meaning. A code without one is shown as it is.
+**Error Description's state is the code in lower case**, such as `c7`. Translations turn it into the meaning. A code without one is shown as it is. There is no list of codes in the code, as it would be one more to keep the same as the translations.
+
+## Translations
+
+**There is no `strings.json`.** Home Assistant only reads `translations/` in a custom integration. `strings.json` is the source for integrations that are part of Home Assistant, so `en.json` is the source here.
 
 ## Connection and polling
 
@@ -40,6 +52,7 @@ Choices that look like mistakes, or go against a Home Assistant guideline, but a
 
 These were considered and left out:
 
-- Forcing every unit off centrally, and locking wall controllers. They only work when there is no other central controller on the bus.
+- Forcing every unit off centrally (41001). A switch for it was built, and removed again at the maintainer's request before a release. It only works when there is no other central controller on the bus. Units drop it after losing contact, and sending it again means releasing every unit first.
+- Locking the buttons of wall controllers (42801 to 42864). The same limits apply, and the adapter doesn't report the locks, so the state would be a guess.
 - Reading several units in one request, to shorten a poll.
 - Using `UpdateFailedUnreachable`. It isn't in the oldest Home Assistant that is supported.
