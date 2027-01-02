@@ -71,20 +71,20 @@ class D3netSensorState(D3netEntity, SensorEntity):
         self._set_name("State")
 
     @property
-    def native_value(self) -> str:
-        """Current operating mode."""
+    def native_value(self) -> str | None:
+        """Current operating mode, or None for an unknown one."""
         if not self._unit.status.power:
             return "Off"
         if self._unit.is_ventilation:
             return VENTILATION
-        return MODE_HA_TEXT[MODE_DAIKIN_HA[self._unit.status.operating_mode]]
+        return MODE_HA_TEXT.get(MODE_DAIKIN_HA.get(self._unit.status.operating_mode))
 
     @property
     def icon(self) -> str:
         """Icon for operating mode."""
         if not self._unit.status.power:
             return "mdi:power-standby"
-        return OPERATION_MODE_ICONS[self._unit.status.operating_mode]
+        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
 
 
 class D3netSensorErrorCode(D3netEntity, SensorEntity):

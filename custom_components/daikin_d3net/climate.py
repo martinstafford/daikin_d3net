@@ -92,13 +92,19 @@ class D3netClimate(D3netEntity, ClimateEntity):
             | ClimateEntityFeature.TARGET_TEMPERATURE
         )
 
-        if unit.capabilities.fan_speed_capable:
+        if (
+            unit.capabilities.fan_speed_capable
+            and unit.capabilities.fan_speed_steps is not None
+        ):
             self._attr_supported_features |= ClimateEntityFeature.FAN_MODE
             self._attr_fan_modes = FANSPEEDCAPABILITY_DAIKIN_HA[
                 unit.capabilities.fan_speed_steps
             ]
 
-        if unit.capabilities.fan_direct_capable:
+        if (
+            unit.capabilities.fan_direct_capable
+            and unit.capabilities.fan_direct_steps is not None
+        ):
             self._attr_supported_features |= ClimateEntityFeature.SWING_MODE
             self._attr_swing_modes = SWINGMODECAPABILITY_DAIKIN_HA[
                 unit.capabilities.fan_direct_steps
@@ -122,7 +128,7 @@ class D3netClimate(D3netEntity, ClimateEntity):
         """Icon for setpoint."""
         if not self._unit.status.power:
             return "mdi:power-standby"
-        return OPERATION_MODE_ICONS[self._unit.status.operating_mode]
+        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
 
     @property
     def max_temp(self) -> float:
@@ -135,18 +141,26 @@ class D3netClimate(D3netEntity, ClimateEntity):
         return self._unit.setpoint_limits[0]
 
     @property
-    def hvac_mode(self) -> HVACMode:
-        """The HVAC mode that Unit is in."""
+    def hvac_mode(self) -> HVACMode | None:
+        """The HVAC mode that Unit is in, or None for one without an equivalent."""
         if self._unit.status.power:
-            return MODE_DAIKIN_HA[self._unit.status.operating_mode]
+            return MODE_DAIKIN_HA.get(self._unit.status.operating_mode)
         return HVACMode.OFF
 
     @property
-    def hvac_action(self) -> HVACAction:
-        """The HVAC mode that Unit is in."""
-        if self._unit.status.power:
-            return ACTION_DAIKIN_HA[self._unit.status.operating_current]
-        return HVACAction.OFF
+    def hvac_action(self) -> HVACAction | None:
+        """What the unit is doing now, or None if unknown."""
+        status = self._unit.status
+        if not status.power:
+            return HVACAction.OFF
+        if status.operating_mode == D3netOperationMode.FAN:
+            return HVACAction.FAN
+        # Units report cooling or heating even when they aren't calling for it
+        if not self._unit.demand:
+            return HVACAction.IDLE
+        if status.operating_mode == D3netOperationMode.DRY:
+            return HVACAction.DRYING
+        return ACTION_DAIKIN_HA.get(status.operating_current)
 
     @property
     def native_current_temperature(self) -> float | None:
@@ -161,12 +175,12 @@ class D3netClimate(D3netEntity, ClimateEntity):
     @property
     def fan_mode(self):
         """The current fan mode."""
-        return FANSPEED_DAIKIN_HA[self._unit.status.fan_speed]
+        return FANSPEED_DAIKIN_HA.get(self._unit.status.fan_speed)
 
     @property
     def swing_mode(self):
         """The current swing mode."""
-        return SWINGMODE_DAIKIN_HA[self._unit.status.fan_direct]
+        return SWINGMODE_DAIKIN_HA.get(self._unit.status.fan_direct)
 
     async def async_turn_on(self) -> None:
         """Turn on the unit."""

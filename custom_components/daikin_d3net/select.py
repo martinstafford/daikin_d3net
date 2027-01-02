@@ -43,9 +43,16 @@ async def async_setup_entry(
             entities.append(D3netSelectVentilationMode(coordinator, unit))
         if unit.has_ventilation_rate:
             entities.append(D3netSelectVentilationRate(coordinator, unit))
-        if unit.capabilities.fan_speed_capable:
+        if (
+            unit.capabilities.fan_speed_capable
+            and unit.capabilities.fan_speed_steps is not None
+        ):
             entities.append(D3netSelectFanSpeed(coordinator, unit))
-        if unit.capabilities.fan_direct_capable:
+        # A fixed direction has nothing to select
+        if (
+            unit.capabilities.fan_direct_capable
+            and unit.capabilities.fan_direct_steps in FANDIRECTIONCAPABILITY_DAIKIN_HA
+        ):
             entities.append(D3netSelectFanDirection(coordinator, unit))
 
     async_add_entities(entities)
@@ -61,14 +68,14 @@ class D3netSelectMode(D3netEntity, SelectEntity):
         self._attr_options = [MODE_HA_TEXT[name] for name in MODE_HA_TEXT]
 
     @property
-    def current_option(self) -> str:
-        """Current Operating Mode."""
-        return MODE_HA_TEXT[MODE_DAIKIN_HA[self._unit.status.operating_mode]]
+    def current_option(self) -> str | None:
+        """Current Operating Mode, or None for an unknown one."""
+        return MODE_HA_TEXT.get(MODE_DAIKIN_HA.get(self._unit.status.operating_mode))
 
     @property
     def icon(self) -> str:
         """Icon for Operating Mode."""
-        return OPERATION_MODE_ICONS[self._unit.status.operating_mode]
+        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
 
     async def async_select_option(self, option: str) -> None:
         """Change the selected Mode."""
@@ -89,9 +96,10 @@ class D3netSelectFanSpeed(D3netEntity, SelectEntity):
         self._attr_icon = "mdi:fan"
 
     @property
-    def current_option(self) -> str:
-        """Current Fan Speed."""
-        return FANSPEED_DAIKIN_HA[self._unit.status.fan_speed].title()
+    def current_option(self) -> str | None:
+        """Current Fan Speed, or None for an unknown one."""
+        speed = self._unit.status.fan_speed
+        return None if speed is None else FANSPEED_DAIKIN_HA[speed].title()
 
     async def async_select_option(self, option: str) -> None:
         """Change the Fan Speed."""
@@ -114,9 +122,10 @@ class D3netSelectFanDirection(D3netEntity, SelectEntity):
         self._attr_icon = "mdi:arrow-decision"
 
     @property
-    def current_option(self) -> str:
-        """Current Fan Direction."""
-        return self._unit.status.fan_direct.name
+    def current_option(self) -> str | None:
+        """Current Fan Direction, or None for an unknown one."""
+        direction = self._unit.status.fan_direct
+        return None if direction is None else direction.name
 
     async def async_select_option(self, option: str) -> None:
         """Change the Fan Direction."""

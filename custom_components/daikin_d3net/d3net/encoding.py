@@ -1,5 +1,6 @@
 """Daikin DIII-Net Modbus data structures."""
 
+from enum import Enum
 import logging
 import time
 
@@ -91,6 +92,17 @@ class InputBase:
         if result & (1 << (length - 1)):
             result -= 1 << length
         return result
+
+    def _decode_enum[E: Enum](self, enum: type[E], start: int, length: int) -> E | None:
+        """Decode a member of an enum, or None for a value it doesn't have.
+
+        An error here would stop the poll of every unit. None isn't replaced by
+        a default, as status is copied back to the unit (see UnitHolding.sync).
+        """
+        try:
+            return enum(self._decode_uint(start, length))
+        except ValueError:
+            return None
 
     def _encode_bit(self, start: int, value: bool):
         """Encode a bit into a position in a register."""
@@ -238,9 +250,9 @@ class UnitCapability(InputBase):
         return self._decode_bit(11)
 
     @property
-    def fan_direct_steps(self) -> D3netFanDirectionCapability:
-        """Enum of FAN DIRECTION STEPS."""
-        return D3netFanDirectionCapability(self._decode_uint(8, 3))
+    def fan_direct_steps(self) -> D3netFanDirectionCapability | None:
+        """Enum of FAN DIRECTION STEPS, or None for an unknown value."""
+        return self._decode_enum(D3netFanDirectionCapability, 8, 3)
 
     @property
     def fan_speed_capable(self) -> bool:
@@ -248,9 +260,9 @@ class UnitCapability(InputBase):
         return self._decode_bit(15)
 
     @property
-    def fan_speed_steps(self) -> D3netFanSpeedCapability:
-        """Enum of FAN SPEED STEPS."""
-        return D3netFanSpeedCapability(self._decode_uint(12, 3))
+    def fan_speed_steps(self) -> D3netFanSpeedCapability | None:
+        """Enum of FAN SPEED STEPS, or None for an unknown value."""
+        return self._decode_enum(D3netFanSpeedCapability, 12, 3)
 
     @property
     def may_have_extras(self) -> bool:
@@ -286,7 +298,7 @@ class UnitCapability(InputBase):
         """Lower Limit of Heat temperature setpoint."""
         return self._decode_sint(40, 8)
 
-    def setpoint_limits(self, mode: D3netOperationMode) -> tuple[int, int]:
+    def setpoint_limits(self, mode: D3netOperationMode | None) -> tuple[int, int]:
         """Lowest and highest setpoint for an operating mode.
 
         The unit only reports limits for cooling and heating. Other modes get
@@ -382,9 +394,9 @@ class UnitStatus(InputBase):
         return self._decode_bit(7)
 
     @property
-    def fan_direct(self) -> D3netFanDirection:
-        """Fan Direction."""
-        return D3netFanDirection(self._decode_uint(8, 3))
+    def fan_direct(self) -> D3netFanDirection | None:
+        """Fan Direction, or None for an unknown value."""
+        return self._decode_enum(D3netFanDirection, 8, 3)
 
     @fan_direct.setter
     def fan_direct(self, direct: D3netFanDirection):
@@ -392,9 +404,9 @@ class UnitStatus(InputBase):
         self._encode_uint(8, 3, direct.value)
 
     @property
-    def fan_speed(self) -> D3netFanSpeed:
-        """Fan Speed."""
-        return D3netFanSpeed(self._decode_uint(12, 3))
+    def fan_speed(self) -> D3netFanSpeed | None:
+        """Fan Speed, or None for an unknown value."""
+        return self._decode_enum(D3netFanSpeed, 12, 3)
 
     @fan_speed.setter
     def fan_speed(self, speed: D3netFanSpeed):
@@ -416,9 +428,9 @@ class UnitStatus(InputBase):
         self._encode_uint(12, 3, values.get(rate, 0))
 
     @property
-    def operating_mode(self):
-        """Operation mode setting."""
-        return D3netOperationMode(self._decode_uint(16, 4))
+    def operating_mode(self) -> D3netOperationMode | None:
+        """Operation mode setting, or None for an unknown value."""
+        return self._decode_enum(D3netOperationMode, 16, 4)
 
     @operating_mode.setter
     def operating_mode(self, mode: D3netOperationMode):
@@ -436,9 +448,9 @@ class UnitStatus(InputBase):
         self._encode_uint(20, 4, 15 if state else 0)
 
     @property
-    def operating_current(self) -> D3netOperationMode:
-        """Operation mode setting."""
-        return D3netOperationMode(self._decode_uint(24, 4))
+    def operating_current(self) -> D3netOperationMode | None:
+        """What the unit is doing in its mode, or None for an unknown value."""
+        return self._decode_enum(D3netOperationMode, 24, 4)
 
     @property
     def defrost(self) -> bool:
@@ -448,10 +460,7 @@ class UnitStatus(InputBase):
     @property
     def cool_heat_master(self) -> D3netCoolHeatMaster | None:
         """Whether the unit is the cool/heat master, or None for an unknown value."""
-        try:
-            return D3netCoolHeatMaster(self._decode_uint(30, 2))
-        except ValueError:
-            return None
+        return self._decode_enum(D3netCoolHeatMaster, 30, 2)
 
     @property
     def temp_setpoint(self) -> float:
@@ -525,6 +534,25 @@ class UnitHolding(HoldingBase):
     ADDRESS = 2000
     COUNT = 3
 
+    FAN_PROPERTIES = {"fan_direct", "fan_speed"}
+
+    def sync(self, source, properties: list[str]):
+        """Copy properties in from another object, except ones with an unknown value.
+
+        Fan control applies to the fan speed and direction together. So if
+        either is unknown both are left out and it is turned off, or the unit
+        would be sent an old value of the unknown one.
+        """
+        unknown = {
+            name
+            for name in ("operating_mode", *self.FAN_PROPERTIES)
+            if name in properties and getattr(source, name) is None
+        }
+        if unknown & self.FAN_PROPERTIES:
+            unknown |= self.FAN_PROPERTIES
+            self.fan_control = False
+        super().sync(source, [name for name in properties if name not in unknown])
+
     @property
     def power(self) -> bool:
         """The power state of the unit."""
@@ -536,9 +564,9 @@ class UnitHolding(HoldingBase):
         self._encode_bit(0, state)
 
     @property
-    def fan_direct(self) -> D3netFanDirection:
-        """Fan Direction."""
-        return D3netFanDirection(self._decode_uint(8, 3))
+    def fan_direct(self) -> D3netFanDirection | None:
+        """Fan Direction, or None for an unknown value."""
+        return self._decode_enum(D3netFanDirection, 8, 3)
 
     @fan_direct.setter
     def fan_direct(self, direct: D3netFanDirection):
@@ -547,9 +575,9 @@ class UnitHolding(HoldingBase):
         self.fan_control = True
 
     @property
-    def fan_speed(self) -> D3netFanSpeed:
-        """Fan Speed."""
-        return D3netFanSpeed(self._decode_uint(12, 3))
+    def fan_speed(self) -> D3netFanSpeed | None:
+        """Fan Speed, or None for an unknown value."""
+        return self._decode_enum(D3netFanSpeed, 12, 3)
 
     @fan_speed.setter
     def fan_speed(self, speed: D3netFanSpeed):
@@ -582,9 +610,9 @@ class UnitHolding(HoldingBase):
         self._encode_uint(12, 3, values.get(rate, 0))
 
     @property
-    def operating_mode(self):
-        """Operation mode setting."""
-        return D3netOperationMode(self._decode_uint(16, 4))
+    def operating_mode(self) -> D3netOperationMode | None:
+        """Operation mode setting, or None for an unknown value."""
+        return self._decode_enum(D3netOperationMode, 16, 4)
 
     @operating_mode.setter
     def operating_mode(self, mode: D3netOperationMode):
