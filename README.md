@@ -66,7 +66,10 @@ Each unit has diagnostic entities for its error information:
 
 In templates, such as for a notification, use `state_translated` to get the meaning instead of the code: `{{ state_translated('sensor.daikin_1_00_error_description') }}`.
 
-The meanings are a guide. They can differ between models, so check your unit's service manual before acting on one. They come from Daikin's [malfunction code chart](https://my.daikin.eu/content/dam/DASW/supportavdelningen/Felkoder_SM-TS3errorcode_chart.pdf) (SM-TS3) and the VRV IV-S installation manual (4P482275-1C), without the codes for gas engines and chillers. Codes that those leave out, such as the ones for air handling units, come from the [Intesis gateway manual](https://www.hms-networks.com/docs/default-source/products/intesis/manuals-and-guides---manuals/user-manual-inbacdai001i000.pdf) for Daikin units. To correct or add one, edit every file in `translations`.
+The meanings are a guide. They can differ between models, so check your unit's service manual before acting on one. These may help:
+
+- [Simple Self-Diagnosis by Malfunction Code](https://www.daikin.com/-/media/Project/Daikin/daikin_com/products/ac/services/error_codes/pdf/sm-ts3_p1-6_errorcode-pdf.pdf) (SM-TS3), with likely causes for many of the codes.
+- [VRV IV+ Heat Pump service manual](https://www.daikin.co.uk/content/dam/DameaWebsite/ProductGroups/VRV/VRV-IV-Heat-pump/VRV%20IV%2B%20Service%20Manual.pdf) (a 90 MB download), with troubleshooting for each code. Other models have their own.
 
 ## Installation
 Requires Home Assistant 2026.11.0 or later.
@@ -86,7 +89,7 @@ First choose how the adapter is connected:
 - **Network gateway**, for a Modbus TCP or Modbus RTU over TCP gateway.
 - **Serial port**, for a USB to RS-485 converter on the computer that runs Home Assistant. The speed, parity and stop bits have to match the switches on the adapter, which are 9600 bps, even parity and 1 stop bit when they are all off. This hasn't been tested with a real converter yet, so please report how it works with yours.
 
-See [hardware.md](hardware.md) for examples.
+See [hardware.md](docs/hardware.md) for examples.
 
 Several adapters can share a Modbus gateway or a serial port, each with its own slave ID. Add the integration once for each, with the same connection settings but a different prefix. They take turns on one connection, along with any other Home Assistant integration that uses it through Home Assistant's Modbus integration.
 
@@ -102,41 +105,6 @@ How often the units are polled, every 10 seconds by default, can be changed with
 
 When reporting a problem, please attach the file from Download diagnostics in the entry's menu. It contains the settings and the registers of each unit, with the gateway address removed.
 
-## Communication Specification
-
-Communication details are based on the [Daikin Design Guide Modbus Interface DIII](https://www.daikin-ce.com/content/dam/document-library/Installer-reference-guide/ac/vrv/ekmbdxb/EKMBDXB_Design%20guide_4PEN642495-1A_English.pdf).
-
-## References
-
-Adapter:
-
-- D3NET-Modbus Communication Adaptor Functional Specifications for the DTA116A51 (Daikin document CB13A033). Comments in the code that give a CB13A033 page or section refer to this. Daikin doesn't appear to publish it online.
-- [Modbus Interface DIII installation manual](https://www.daikin.co.uk/content/dam/document-library/installation-manuals/opt-and-acc/controls/ekmbdxb/EKMBDXB_4PEN635058-1_Installation%20manual_English.pdf) for the EKMBDXB (4PEN635058-1).
-- [Building Automation Application Guide](https://daikincomfort.com/docs/default-source/interface-for-use-bacnet-/ag-2020-building-automation-ap.pdf), which describes the DTA116A51 and what it can monitor and control.
-
-Error codes:
-
-- [Simple Self-Diagnosis by Malfunction Code](https://www.daikin.com/-/media/Project/Daikin/daikin_com/products/ac/services/error_codes/pdf/sm-ts3_p1-6_errorcode-pdf.pdf) (SM-TS3), with likely causes for many of the codes.
-- [VRV IV+ Heat Pump service manual](https://www.daikin.co.uk/content/dam/DameaWebsite/ProductGroups/VRV/VRV-IV-Heat-pump/VRV%20IV%2B%20Service%20Manual.pdf) (a 90 MB download), with troubleshooting for each code. Other models have their own.
-
-## Development
-
-The code is in two layers:
-
-- `custom_components/daikin_d3net/d3net` talks to the Daikin adapter: registers, encoding, timing and retries. It doesn't depend on Home Assistant, so other Python programs can use it. Please keep Home Assistant imports out of it.
-- `custom_components/daikin_d3net` is the Home Assistant integration built on it: setup, configuration and entities.
-
-To run the tests:
-
-```
-pip install -r requirements_test.txt
-pytest
-```
-
-### Releasing
-
-Publish a GitHub release with a new tag like `v1.11.0`. The release workflow sets the version in `manifest.json` from the tag and attaches the zip that HACS installs. There's no need to change the version by hand.
-
 ## Screens
 
 ![Integration](/images/integration.png)
@@ -147,4 +115,8 @@ Publish a GitHub release with a new tag like `v1.11.0`. The release workflow set
 
 ## Hardware
 
-[Example DIY hardware implementation](hardware.md)
+[Example DIY hardware implementation](docs/hardware.md)
+
+## Development
+
+The [docs](docs/README.md) folder is for people and AI agents who change this integration. It covers how the code and the adapter work, the decisions behind them, and how to set up, test and release.

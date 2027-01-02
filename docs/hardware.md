@@ -25,11 +25,11 @@ This configuration sets the DTA with:
 
 These switches are clearly labeled on the DTA board:
 
-![DTA116A51](./images/DTA116A51.png)
+![DTA116A51](../images/DTA116A51.png)
 
 Refer to the installation manual for verification:
 
-![DTA116A51 DS1 DS2](./images/DTA116A51-DS1-2.png)
+![DTA116A51 DS1 DS2](../images/DTA116A51-DS1-2.png)
 
 ## 2. Configuration of DIII-Net Addresses
 Each indoor unit (head unit) must have a unique DIII-Net address. This allows the DTA board to send commands to each unit individually.
@@ -46,11 +46,11 @@ Repeat these steps for **each** indoor unit using its respective Daikin remote:
 
 1.  **Enter Field Setting Mode:** Use the Daikin remote connected to the unit.
 
-![Field Setting](./images/field-settings-accessing.png)
+![Field Setting](../images/field-settings-accessing.png)
 
 *Familiarize yourself with the Daikin jargon:*
 
-![Field Setting Jargon](./images/field-settings-jargon.png)
+![Field Setting Jargon](../images/field-settings-jargon.png)
 
 2.  **Set Group Address:**
     - Navigate to the **Group Address** menu.
@@ -64,7 +64,7 @@ Repeat these steps for **each** indoor unit using its respective Daikin remote:
 
     *Reference from the BRC1E52 remote manual:*
 
-    ![Enabling DTA Control](./images/field-settings-table.png)
+    ![Enabling DTA Control](../images/field-settings-table.png)
 
 ### Stage 2: System Power Cycle
 Once all units are configured, you must reset the system to initialize communication:
@@ -83,7 +83,7 @@ To communicate with the DTA116A51 I have used a [Waveshare RS232/485 TO WIFI POE
 
 The Waveshare interface must be configured in Modbus TCP<=>Modbus RTU mode.
 
-![Waveshare mode](/images/waveshare.png)
+![Waveshare mode](../images/waveshare.png)
 
 ### Mounting
 
@@ -91,7 +91,7 @@ I bought my DTA116A51 from AliExpress, probably used. It came with the power sup
 
 The DTA116A51, Waveshare and power supply are mounted in a case near one of the indoor units.
 
-![Hardware Mounting](/images/hardware.png)
+![Hardware Mounting](../images/hardware.png)
 
 ### Wiring
 
@@ -111,7 +111,7 @@ If your gateway provides "Modbus RTU over TCP" (encapsulated RTU), this is one e
 Connect the Moxa device to your network (Ethernet) and to the DTA MODBUS port.
 *Pinout reference:*
 
-![Moxa RS-485 Pinout](./images/Moxa-Pinout.png)
+![Moxa RS-485 Pinout](../images/Moxa-Pinout.png)
 
 **Software Configuration:**
 1.  **Login:** Open a web browser and navigate to the Moxa device's IP address.
@@ -120,11 +120,11 @@ Connect the Moxa device to your network (Ethernet) and to the DTA MODBUS port.
 
 2.  **Serial Settings:** Navigate to **Serial Settings** and match the Daikin DTA parameters:
 
-    ![Moxa Serial Settings](./images/Moxa-SerialSettings.png)
+    ![Moxa Serial Settings](../images/Moxa-SerialSettings.png)
 
 3.  **Operation Mode:** Navigate to **Operation Mode** and configure as shown:
 
-    ![Moxa Operation Settings](./images/Moxa-OperatingMode.png)
+    ![Moxa Operation Settings](../images/Moxa-OperatingMode.png)
 
 ⇒ [Waveshare RS485 TO ETH (B)](https://www.waveshare.com/wiki/RS485_TO_ETH_(B)), running firmware V1.523.
 
@@ -138,7 +138,7 @@ The DTA116A51 is installed in the outdoor unit (RXYQ12BYM), as the instructions 
 
 3.  **Advanced and Multi-Host Settings:** Set **Protocol** to `None`, so that the Waveshare passes the Modbus RTU data through unchanged, and **Enable Multi-host** to `No`:
 
-    ![Waveshare RS485 TO ETH (B) Settings](./images/Waveshare-RS485-TO-ETH-B.png)
+    ![Waveshare RS485 TO ETH (B) Settings](../images/Waveshare-RS485-TO-ETH-B.png)
 
 4.  **Home Assistant:** Choose **Modbus RTU over TCP** as the Modbus protocol when adding the integration.
 
