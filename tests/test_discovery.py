@@ -1,0 +1,57 @@
+"""Discovery says which units it leaves out."""
+
+import asyncio
+import logging
+
+import pytest
+
+from d3net.gateway import D3netGateway, format_unit_id
+
+
+def _bits(indexes) -> list[int]:
+    """Return the 4 registers that flag the given unit indexes."""
+    value = sum(1 << index for index in indexes)
+    return [value >> shift & 0xFFFF for shift in range(0, 64, 16)]
+
+
+def _discover(fake_client, caplog, connected, errors=()):
+    """Run discovery and return the unit IDs found and the warnings logged."""
+    fake_client.set_input(0, [1, *_bits(connected), *_bits(errors)])
+    gateway = D3netGateway(lambda: fake_client, 1)
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(gateway.async_setup())
+    return [unit.unit_id for unit in gateway.units], caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("index", "unit_id"), [(0, "1-00"), (7, "1-07"), (16, "2-00"), (63, "4-15")]
+)
+def test_format_unit_id(index, unit_id):
+    assert format_unit_id(index) == unit_id
+
+
+def test_no_warning_when_every_unit_is_found(fake_client, caplog):
+    units, warnings = _discover(fake_client, caplog, connected=[2, 17])
+    assert units == ["1-02", "2-01"]
+    assert warnings == []
+
+
+def test_skipped_units_are_named(fake_client, caplog):
+    units, warnings = _discover(
+        fake_client, caplog, connected=[2, 7, 17], errors=[7, 17]
+    )
+    assert units == ["1-02"]
+    assert len(warnings) == 1
+    assert "1-07, 2-01" in warnings[0]
+
+
+def test_error_flag_on_an_unconnected_unit_is_ignored(fake_client, caplog):
+    units, warnings = _discover(fake_client, caplog, connected=[2], errors=[7])
+    assert units == ["1-02"]
+    assert warnings == []
+
+
+def test_no_units_is_a_warning(fake_client, caplog):
+    units, warnings = _discover(fake_client, caplog, connected=[])
+    assert units == []
+    assert warnings == ["Discovered no usable units on the Daikin gateway"]

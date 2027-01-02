@@ -262,6 +262,20 @@ class UnitCapability(InputBase):
         """Lower Limit of Heat temperature setpoint."""
         return self._decode_sint(40, 8)
 
+    def setpoint_limits(self, mode: D3netOperationMode) -> tuple[int, int]:
+        """Lowest and highest setpoint for an operating mode.
+
+        The unit only reports limits for cooling and heating. Other modes get
+        the full span of the ones it is capable of.
+        """
+        cool = (self.cool_setpoint_lowerlimit, self.cool_setpoint_upperlimit)
+        heat = (self.heat_setpoint_lowerlimit, self.heat_setpoint_upperlimit)
+        if not self.heat_mode_capable or mode == D3netOperationMode.COOL:
+            return cool
+        if not self.cool_mode_capable or mode == D3netOperationMode.HEAT:
+            return heat
+        return min(cool[0], heat[0]), max(cool[1], heat[1])
+
 
 class UnitStatus(InputBase):
     """Decode Unit Status."""

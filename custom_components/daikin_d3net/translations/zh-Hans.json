@@ -1,0 +1,48 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "设备已配置",
+            "reconfigure_successful": "重新配置成功"
+        },
+        "error": {
+            "already_configured": "设备已配置",
+            "cannot_connect": "连接失败",
+            "unknown": "意外错误"
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "host": "Modbus 网关地址",
+                    "name": "大金 Modbus 实体前缀",
+                    "port": "Modbus 网关端口",
+                    "d3net_slave": "Modbus 从站 ID",
+                    "modbus_protocol": "Modbus 协议"
+                },
+                "title": "输入 DIII-Net Modbus 网关的连接信息"
+            },
+            "reconfigure": {
+                "title": "更新 DIII-Net Modbus 网关的连接信息",
+                "description": "实体前缀无法更改。",
+                "data": {
+                    "host": "Modbus 网关地址",
+                    "port": "Modbus 网关端口",
+                    "d3net_slave": "Modbus 从站 ID",
+                    "modbus_protocol": "Modbus 协议"
+                }
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "大金选项",
+                "data": {
+                    "scan_interval": "轮询间隔"
+                },
+                "data_description": {
+                    "scan_interval": "读取设备状态的频率。间隔越长，网关的通信量越少，但在其他地方所做的更改需要更长时间才能显示。"
+                }
+            }
+        }
+    }
+}

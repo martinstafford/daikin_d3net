@@ -6,8 +6,6 @@ from homeassistant.components.climate import (
     FAN_LOW,
     FAN_MEDIUM,
     FAN_MIDDLE,
-    FAN_OFF,
-    FAN_ON,
     FAN_TOP,
     SWING_OFF,
     SWING_ON,
@@ -37,7 +35,10 @@ DEFAULT_NAME = "Daikin"
 DEFAULT_PORT = 502
 DEFAULT_SLAVE = 1
 
-UPDATE_INTERVAL = 10
+# Seconds between polls, which can be changed in the options
+DEFAULT_UPDATE_INTERVAL = 10
+MIN_UPDATE_INTERVAL = 5
+MAX_UPDATE_INTERVAL = 300
 
 # Seconds pymodbus waits for a connection, and for the response to each request.
 MODBUS_TIMEOUT = 10
@@ -46,6 +47,10 @@ MODBUS_TIMEOUT = 10
 # one retry absorbs a transient RTU frame desync without stalling a poll.
 # pymodbus defaults to 3, which would be 40 seconds for one unresponsive unit.
 MODBUS_RETRIES = 1
+
+# Seconds allowed for testing the connection settings entered in a form. Polling
+# waits for the test, so this has to stay well below UPDATE_TIMEOUT.
+CONNECTION_TEST_TIMEOUT = 10
 
 OPERATION_MODE_ICONS = {
     D3netOperationMode.FAN: "mdi:fan",
@@ -99,27 +104,21 @@ ACTION_DAIKIN_HA = {
 }
 
 FANSPEEDCAPABILITY_DAIKIN_HA = {
-    D3netFanSpeedCapability.Fixed: [FAN_ON, FAN_OFF, FAN_HIGH],
-    D3netFanSpeedCapability.Step2: [FAN_ON, FAN_OFF, FAN_AUTO, FAN_LOW, FAN_TOP],
+    D3netFanSpeedCapability.Fixed: [FAN_TOP],
+    D3netFanSpeedCapability.Step2: [FAN_AUTO, FAN_LOW, FAN_TOP],
     D3netFanSpeedCapability.Step3: [
-        FAN_ON,
-        FAN_OFF,
         FAN_AUTO,
         FAN_LOW,
         FAN_MIDDLE,
         FAN_TOP,
     ],
     D3netFanSpeedCapability.Step4: [
-        FAN_ON,
-        FAN_OFF,
         FAN_AUTO,
         FAN_LOW,
         FAN_MIDDLE,
         FAN_HIGH,
     ],
     D3netFanSpeedCapability.Step5: [
-        FAN_ON,
-        FAN_OFF,
         FAN_AUTO,
         FAN_LOW,
         FAN_MEDIUM,
