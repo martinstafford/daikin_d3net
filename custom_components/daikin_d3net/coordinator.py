@@ -34,8 +34,6 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
         """Initialize my coordinator."""
         self._gateway = gateway
         self._system_device_id: str | None = None
-        # Held for the whole of each poll
-        self._poll_lock = asyncio.Lock()
         super().__init__(
             hass,
             _LOGGER,
@@ -89,32 +87,20 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
         )
         self._system_device_id = device.id
 
-    async def async_finish_poll(self) -> None:
-        """Wait for a running poll to finish.
-
-        Unloading the entry stops later polls but not a running one, which would
-        fail when the connection closes.
-        """
-        async with self._poll_lock:
-            pass
-
     async def _async_update_data(self) -> None:
         """Update the status of all units."""
-        async with self._poll_lock:
-            try:
-                async with asyncio.timeout(UPDATE_TIMEOUT):
-                    await self._gateway.async_update()
-            except ModbusError as ex:
-                # A single clean warning and an automatic retry on the next poll.
-                # Entities go unavailable until a poll reconnects successfully.
-                raise UpdateFailed(
-                    f"Error communicating with Daikin gateway: {ex}"
-                ) from ex
-            except TimeoutError as ex:
-                raise UpdateFailed(
-                    f"Timed out after {UPDATE_TIMEOUT} seconds polling the Daikin gateway"
-                ) from ex
+        try:
+            async with asyncio.timeout(UPDATE_TIMEOUT):
+                await self._gateway.async_update()
+        except ModbusError as ex:
+            # A single clean warning and an automatic retry on the next poll.
+            # Entities go unavailable until a poll reconnects successfully.
+            raise UpdateFailed(f"Error communicating with Daikin gateway: {ex}") from ex
+        except TimeoutError as ex:
+            raise UpdateFailed(
+                f"Timed out after {UPDATE_TIMEOUT} seconds polling the Daikin gateway"
+            ) from ex
         if self._gateway.skipped_unit_returned:
-            # Discover the units again. Unloading waits for this poll to finish.
+            # Discover the units again
             _LOGGER.info("A unit that was skipped at startup is back, reloading")
             self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)

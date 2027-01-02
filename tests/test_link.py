@@ -186,6 +186,30 @@ def test_late_response_is_not_taken_for_the_next_one(rtu):
 
 
 @both
+def test_late_response_is_not_taken_for_a_waiting_request(rtu):
+    """A command can be waiting for its turn when a poll times out."""
+
+    async def run():
+        async with connected(rtu) as (server, connection):
+            gateway = D3netGateway(connection.for_unit(1))
+            await gateway.async_read(UnitStatus)
+            server.delay = 0.1
+
+            async def poll():
+                async with asyncio.timeout(0.05):
+                    await gateway.async_read(UnitStatus, 1)
+
+            polling = asyncio.create_task(poll())
+            await asyncio.sleep(0.01)
+            waiting = asyncio.create_task(gateway.async_read(UnitStatus, 2))
+            with pytest.raises(TimeoutError):
+                await polling
+            assert (await waiting).temp_setpoint == 10.2
+
+    asyncio.run(run())
+
+
+@both
 def test_adapters_take_turns(rtu):
     async def run():
         async with connected(rtu) as (server, connection):

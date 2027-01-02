@@ -69,7 +69,4 @@ async def async_setup_entry(hass: HomeAssistant, entry: D3netConfigEntry) -> boo
 
 async def async_unload_entry(hass: HomeAssistant, entry: D3netConfigEntry) -> bool:
     """Unload Daikin Modbus entry."""
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        return False
-    await entry.runtime_data.async_finish_poll()
-    return True
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
