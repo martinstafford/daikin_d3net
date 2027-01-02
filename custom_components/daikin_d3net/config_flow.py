@@ -43,23 +43,30 @@ from . import modbus_params
 from .const import (
     BAUDRATES,
     CONF_BAUDRATE,
+    CONF_CACHE_WRITE,
     CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
+    CONF_UPDATE_TIMEOUT,
     CONNECTION_TEST_TIMEOUT,
     DEFAULT_NAME,
     DEFAULT_PORT,
     DEFAULT_SLAVE,
     DEFAULT_UPDATE_INTERVAL,
+    DEFAULT_UPDATE_TIMEOUT,
     DOMAIN,
     FRAMINGS,
+    MAX_CACHE_WRITE,
     MAX_UPDATE_INTERVAL,
+    MAX_UPDATE_TIMEOUT,
+    MIN_CACHE_WRITE,
     MIN_UPDATE_INTERVAL,
+    MIN_UPDATE_TIMEOUT,
     PROTOCOL_RTU_OVER_TCP,
     PROTOCOL_TCP,
 )
 from .d3net.encoding import SystemStatus
-from .d3net.gateway import D3netGateway
+from .d3net.gateway import CACHE_WRITE, D3netGateway
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -125,19 +132,33 @@ SERIAL_SCHEMA = vol.Schema(
 
 NAME_SCHEMA = vol.Schema({vol.Optional(CONF_NAME, default=DEFAULT_NAME): str})
 
+
+def _seconds(lowest: int, highest: int) -> vol.All:
+    """Return the validator of a number of seconds."""
+    return vol.All(
+        NumberSelector(
+            NumberSelectorConfig(
+                min=lowest,
+                max=highest,
+                step=1,
+                unit_of_measurement="s",
+                mode=NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Coerce(int),
+    )
+
+
 OPTIONS_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): vol.All(
-            NumberSelector(
-                NumberSelectorConfig(
-                    min=MIN_UPDATE_INTERVAL,
-                    max=MAX_UPDATE_INTERVAL,
-                    step=1,
-                    unit_of_measurement="s",
-                    mode=NumberSelectorMode.BOX,
-                )
-            ),
-            vol.Coerce(int),
+        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): _seconds(
+            MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL
+        ),
+        vol.Required(CONF_CACHE_WRITE, default=CACHE_WRITE): _seconds(
+            MIN_CACHE_WRITE, MAX_CACHE_WRITE
+        ),
+        vol.Required(CONF_UPDATE_TIMEOUT, default=DEFAULT_UPDATE_TIMEOUT): _seconds(
+            MIN_UPDATE_TIMEOUT, MAX_UPDATE_TIMEOUT
         ),
     }
 )

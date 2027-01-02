@@ -15,8 +15,15 @@ from homeassistant.helpers.device_registry import DeviceEntry, DeviceInfo
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DEFAULT_UPDATE_INTERVAL, DOMAIN, MANUFACTURER, MODEL
-from .d3net.gateway import UPDATE_TIMEOUT, D3netGateway, D3netUnit
+from .const import (
+    CONF_UPDATE_TIMEOUT,
+    DEFAULT_UPDATE_INTERVAL,
+    DEFAULT_UPDATE_TIMEOUT,
+    DOMAIN,
+    MANUFACTURER,
+    MODEL,
+)
+from .d3net.gateway import D3netGateway, D3netUnit
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +41,9 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
         """Initialize my coordinator."""
         self._gateway = gateway
         self._system_device_id: str | None = None
+        self._update_timeout: int = entry.options.get(
+            CONF_UPDATE_TIMEOUT, DEFAULT_UPDATE_TIMEOUT
+        )
         super().__init__(
             hass,
             _LOGGER,
@@ -98,7 +108,7 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
     async def _async_update_data(self) -> None:
         """Update the status of all units."""
         try:
-            async with asyncio.timeout(UPDATE_TIMEOUT):
+            async with asyncio.timeout(self._update_timeout):
                 await self._gateway.async_update()
         except ModbusError as ex:
             # A single clean warning and an automatic retry on the next poll.
@@ -106,7 +116,8 @@ class D3netCoordinator(DataUpdateCoordinator[None]):
             raise UpdateFailed(f"Error communicating with Daikin gateway: {ex}") from ex
         except TimeoutError as ex:
             raise UpdateFailed(
-                f"Timed out after {UPDATE_TIMEOUT} seconds polling the Daikin gateway"
+                f"Timed out after {self._update_timeout} seconds polling the "
+                "Daikin gateway"
             ) from ex
         if self._gateway.new_unit_found:
             # Discover the units again

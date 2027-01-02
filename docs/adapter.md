@@ -48,7 +48,7 @@ Bits 4 to 7 of the first holding register must be 6 for the fan speed and direct
 
 ### Filter reset
 
-Writing 15 to the field clears the filter sign. It has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` turns it off in the next copy or command, which for a poll is after `CACHE_WRITE` seconds. It [hasn't worked on a real unit](#filter-reset-doesnt-clear-the-warning) yet.
+Writing 15 to the field clears the filter sign. It has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` turns it off in the next copy or command, which for a poll is after `gateway.cache_write` seconds. It [hasn't worked on a real unit](#filter-reset-doesnt-clear-the-warning) yet.
 
 The warning and the reset have the same address and bits, but the warning is in an input register (32002) and the reset in a holding register (42002).
 
@@ -83,7 +83,7 @@ Only ordinary units have been tested on real hardware.
 - **Late responses.** An RTU response doesn't say what it answers. After a request that was given up on, the connection is dropped first, or the late response could be taken for another unit's.
 - **Normal operation bit.** The specification says it is off during an error, but units have been seen running well with it off. Only a *change* of it is used, to read errors early.
 - **Fan running bit.** It was off in registers captured from a unit that was cooling, so don't work out other states from it. See [Demand, Fan Running and Heater](#demand-fan-running-and-heater).
-- **Fan speed is slow to come back.** This is why `CACHE_WRITE` is as long as it is.
+- **Fan speed is slow to come back.** This is why `CACHE_WRITE` is as long as it is. Users can change it in the options. The lowest value allowed, `MIN_CACHE_WRITE`, is a guess.
 - **Gateways that mix up clients.** Some network gateways send one connection the responses of another. Within one Home Assistant the connection is shared, and the connection test pauses polling (`async_paused`) where two could overlap. Nothing protects against a second Home Assistant, or another program, on the same gateway. It happened with a development copy: the log filled with unknown or unexpected responses, setup failed at times, and one unit was given another's fan speed, as the other's status was taken for its own and copied to its holding registers.
 
 ## Not confirmed on real hardware

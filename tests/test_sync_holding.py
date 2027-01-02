@@ -18,10 +18,12 @@ from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
 PROPS = ["power", "fan_direct", "fan_speed", "operating_mode", "temp_setpoint"]
 
 
-def _unit(fake_client, status: str, holding: str) -> D3netUnit:
+def _unit(
+    fake_client, status: str, holding: str, cache_write: float = CACHE_WRITE
+) -> D3netUnit:
     fake_client.set_input(2000, regs(status))
     fake_client.set_holding(2000, regs(holding))
-    gateway = D3netGateway(fake_client)
+    gateway = D3netGateway(fake_client, cache_write)
     return D3netUnit(
         gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(status))
     )
@@ -108,6 +110,24 @@ def test_no_sync_while_a_command_is_pending(fake_client):
     asyncio.run(turn_on_then_poll())
     assert [UnitHolding(values).power for _, _, values in fake_client.writes] == [True]
     assert fake_client.holding[2000] & 1  # still on
+
+
+@pytest.mark.parametrize(("cache_write", "skipped"), [(10, True), (5, False)])
+def test_polls_skip_a_unit_for_as_long_as_the_gateway_is_told(
+    fake_client, cache_write, skipped
+):
+    unit = _unit(fake_client, STATUS_OFF, HOLDING_OFF, cache_write)
+
+    async def turn_on_then_poll():
+        await unit.async_set(power=True)
+        # As if the command was 7 seconds ago
+        unit.holding._timeWrite -= 7
+        fake_client.set_input(2000, regs(STATUS_ON))
+        reads = fake_client.reads
+        await unit.async_update()
+        return fake_client.reads == reads
+
+    assert asyncio.run(turn_on_then_poll()) is skipped
 
 
 def test_failed_sync_is_retried_on_the_next_poll(fake_client):

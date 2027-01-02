@@ -72,10 +72,14 @@
             "init": {
                 "title": "Opciones de Daikin",
                 "data": {
-                    "scan_interval": "Intervalo de consulta"
+                    "scan_interval": "Intervalo de consulta",
+                    "cache_write": "Espera después de una orden",
+                    "update_timeout": "Tiempo límite de la consulta"
                 },
                 "data_description": {
-                    "scan_interval": "Con qué frecuencia se lee el estado de las unidades. Un intervalo más largo reduce el tráfico en la pasarela, pero los cambios hechos en otros lugares tardan más en aparecer."
+                    "scan_interval": "Con qué frecuencia se lee el estado de las unidades. Un intervalo más largo reduce el tráfico en la pasarela, pero los cambios hechos en otros lugares tardan más en aparecer.",
+                    "cache_write": "Cuánto se espera después de cambiar una unidad antes de volver a leer su estado. Los cambios hechos en otros lugares durante ese tiempo no aparecen y pueden sobrescribirse. Si es demasiado corta, la unidad puede volver a sus ajustes anteriores, ya que algunos cambios, como la velocidad del ventilador, tardan un poco en llegar de vuelta a la pasarela.",
+                    "update_timeout": "Cuánto puede tardar la lectura de todas las unidades antes de que se muestren como no disponibles. Auméntelo si hay muchas unidades o la pasarela es lenta, y el registro indica que se agotó el tiempo de la consulta."
                 }
             }
         }

@@ -83,6 +83,10 @@ Use `D3netSystemDescription` if it is in the system status. Use a subclass of `D
 
 Change the schema in `config_flow.py`, `modbus_params` in `__init__.py`, and the texts in all six translations for both setup and Reconfigure. Existing entries don't have the setting, so read it with a default.
 
+### Add an option
+
+Add it to `OPTIONS_SCHEMA` in `config_flow.py`, with its limits in `const.py`, and to the texts in all six translations. Entries don't have it until the form is saved, so read it with a default. Pass it to `D3netGateway` if `d3net/` needs it, as nothing there can read the entry. Saving the form reloads the entry.
+
 ### Add or correct an error code
 
 Edit every file in `translations/`. The meanings come from Daikin's [malfunction code chart](https://my.daikin.eu/content/dam/DASW/supportavdelningen/Felkoder_SM-TS3errorcode_chart.pdf) (SM-TS3) and the VRV IV-S installation manual (4P482275-1C), without the codes for gas engines and chillers. Codes that those leave out, such as the ones for air handling units, come from the [Intesis gateway manual](https://www.hms-networks.com/docs/default-source/products/intesis/manuals-and-guides---manuals/user-manual-inbacdai001i000.pdf) for Daikin units.
