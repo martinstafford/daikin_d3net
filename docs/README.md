@@ -21,7 +21,7 @@ A Home Assistant custom integration, installed through HACS, for Daikin's DTA116
 3. **Don't write registers directly.** Use `async_set` on a unit, which keeps the holding registers in step with the status. The adapter ignores commands otherwise.
 4. **Never guess a value for a register value you don't recognise.** Decode it as `None`. Status is copied back to the unit, so a guess becomes a command.
 5. **Put every text in all six files in `translations/`.** There is no `strings.json`.
-6. **Most functions for specialised units, and serial connections, haven't been tested on real hardware.** Say so in release notes and the README, and don't claim otherwise because tests pass.
+6. **Most functions for specialised units, and serial connections, haven't been tested on real hardware, and the filter reset failed there.** See [Not confirmed on real hardware](adapter.md#not-confirmed-on-real-hardware). Say so in release notes and the README, and don't claim otherwise because tests pass.
 
 ## Keeping this up to date
 

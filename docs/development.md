@@ -45,8 +45,15 @@ Validate on GitHub checks the manifest. Its keys have to be in order: `domain`, 
 
 Tests are ordinary functions that call `asyncio.run`, or use a fixture that does. There is no pytest plugin for asyncio or Home Assistant.
 
+### On a real adapter
+
+Stop every other Home Assistant that uses the same gateway first, or disable the integration there. [Some gateways mix up the responses](adapter.md#seen-on-real-hardware-and-not-in-the-documents), which can send one unit's settings to another. Errors about unknown or unexpected responses are the sign of it.
+
+[Not confirmed on real hardware](adapter.md#not-confirmed-on-real-hardware) lists what is worth checking while you have one.
+
 ### Traps
 
+- **Home Assistant's deprecation warnings only show in newer versions.** Test with the latest version too. For example, `DeviceInfo` is a dataclass since 2026.11, and reading it as a dict (`info["name"]` or `**info`) stops working in 2027.12.
 - **`d3net` is imported twice.** Tests without Home Assistant import `d3net.gateway`. The integration imports `custom_components.daikin_d3net.d3net.gateway`. They are separate modules, so a monkeypatch of one doesn't affect the other, and their classes aren't equal.
 - **Files that need Home Assistant** start with `pytest.importorskip("homeassistant")`, before importing it or `ha_helpers`.
 - **`WRITE_INTERVAL` is 0 in tests**, apart from the ones about it, which set their own.
@@ -55,6 +62,10 @@ Tests are ordinary functions that call `asyncio.run`, or use a fixture that does
 - **Check that a new test can fail.** Undo the fix, and see it fail.
 
 ## Common changes
+
+### Raise the oldest supported Home Assistant
+
+It is 2026.11.0 because Climate needs `ClimateServiceArgument` and the `native_` temperature properties, which are new in that version. Users of older versions stop getting updates, so raise it only for something that needs it. Change it in `hacs.json`, the README, `tests.yml` and the setup above, and put it first in the release notes.
 
 ### Add an entity to units
 
@@ -76,7 +87,9 @@ Change the schema in `config_flow.py`, `modbus_params` in `__init__.py`, and the
 
 Edit every file in `translations/`. The meanings come from Daikin's [malfunction code chart](https://my.daikin.eu/content/dam/DASW/supportavdelningen/Felkoder_SM-TS3errorcode_chart.pdf) (SM-TS3) and the VRV IV-S installation manual (4P482275-1C), without the codes for gas engines and chillers. Codes that those leave out, such as the ones for air handling units, come from the [Intesis gateway manual](https://www.hms-networks.com/docs/default-source/products/intesis/manuals-and-guides---manuals/user-manual-inbacdai001i000.pdf) for Daikin units.
 
-`test_error_descriptions.py` checks that they have the same codes.
+The Intesis manual is for Daikin's domestic range, so its codes are less certain. Where two sources disagree, such as for `HH`, the text gives both meanings.
+
+`test_error_descriptions.py` checks that the files have the same codes. Most translations haven't been checked by a native speaker.
 
 ### Find a bug from a user's report
 

@@ -93,6 +93,8 @@ See [hardware.md](docs/hardware.md) for examples.
 
 Several adapters can share a Modbus gateway or a serial port, each with its own slave ID. Add the integration once for each, with the same connection settings but a different prefix. They take turns on one connection, along with any other Home Assistant integration that uses it through Home Assistant's Modbus integration.
 
+Don't connect two Home Assistants, or another Modbus program, to the same gateway at once. Some gateways mix up the responses, which can send one unit's settings to another.
+
 The connection stays open between polls. If something outside Home Assistant also uses the gateway, make sure that the gateway supports several connections.
 
 If the adapter is still starting up, the integration waits and tries again until it is ready.
