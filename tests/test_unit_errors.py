@@ -2,8 +2,10 @@
 
 import asyncio
 
+from modbus_connection import ServerDeviceFailureError
 import pytest
 
+from conftest import ON, unit_bits
 from d3net import gateway as gateway_module
 from d3net.encoding import UnitError
 from d3net.gateway import D3netGateway
@@ -12,16 +14,10 @@ ERRORS = UnitError.ADDRESS
 # Registers for the C7 example in the Daikin design guide
 C7 = 0b0100001100110111
 NO_ERROR = 0b0011000000110000
-STATUS = [1, 0x0202, 240, 0, 232, 0]
-
-
-def _bits(indexes) -> list[int]:
-    value = sum(1 << index for index in indexes)
-    return [value >> shift & 0xFFFF for shift in range(0, 64, 16)]
 
 
 def _system(fake_client, connected, errors=()):
-    fake_client.set_input(0, [1, *_bits(connected), *_bits(errors)])
+    fake_client.set_input(0, [1, *unit_bits(connected), *unit_bits(errors)])
 
 
 @pytest.fixture
@@ -34,11 +30,11 @@ def reads(fake_client, monkeypatch):
     reads = Reads()
     read = fake_client.read_input_registers
 
-    async def record(address, count, device_id):
+    async def record(address, count):
         reads.append(address)
         if address in reads.failing:
-            raise OSError("simulated read failure")
-        return await read(address, count, device_id)
+            raise ServerDeviceFailureError(message="simulated read failure")
+        return await read(address, count)
 
     monkeypatch.setattr(fake_client, "read_input_registers", record)
     return reads
@@ -49,9 +45,9 @@ def gateway(fake_client, reads):
     """Return a gateway that has discovered units 1-00 and 1-01."""
     _system(fake_client, [0, 1])
     for index in (0, 1):
-        fake_client.set_input(2000 + index * 6, STATUS)
+        fake_client.set_input(2000 + index * 6, ON)
         fake_client.set_input(ERRORS + index * 2, [NO_ERROR, 0])
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     reads.clear()
     return gateway
@@ -98,12 +94,12 @@ def test_errors_are_read_again_only_when_old(gateway, reads, monkeypatch):
 def test_change_of_normal_operation_reads_errors_early(gateway, reads, fake_client):
     _poll(gateway, reads)
     fake_client.set_input(ERRORS + 2, [C7, 1 << 8])
-    fake_client.set_input(2006, [STATUS[0] | 1 << 3, *STATUS[1:]])
+    fake_client.set_input(2006, [ON[0] | 1 << 3, *ON[1:]])
     assert _poll(gateway, reads) == [0, 2000, 2006, ERRORS + 2]
     assert gateway.units[1].errors.error_code == "C7"
 
     fake_client.set_input(ERRORS + 2, [NO_ERROR, 0])
-    fake_client.set_input(2006, STATUS)
+    fake_client.set_input(2006, ON)
     assert _poll(gateway, reads) == [0, 2000, 2006, ERRORS + 2]
     assert gateway.units[1].errors.error_code is None
 
@@ -135,22 +131,24 @@ def test_lost_unit_is_left_alone_until_it_is_back(
     assert _poll(gateway, reads) == [0, 2000]
     assert [unit.communicating for unit in gateway.units] == [True, False]
     # Its registers aren't copied to the holding registers as a command
-    assert not any(address == 2003 and not values[0] & 1
-                   for _, address, values in fake_client.writes)
+    assert not any(
+        address == 2003 and not values[0] & 1
+        for _, address, values in fake_client.writes
+    )
 
     _system(fake_client, [0, 1])
-    fake_client.set_input(2006, STATUS)
+    fake_client.set_input(2006, ON)
     assert 2006 in _poll(gateway, reads)
     assert gateway.units[1].communicating
 
 
 def test_skipped_unit_returns(fake_client, reads):
     _system(fake_client, [0, 1], errors=[1])
-    fake_client.set_input(2000, STATUS)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    fake_client.set_input(2000, ON)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     _poll(gateway, reads)
-    assert not gateway.skipped_unit_returned
+    assert not gateway.new_unit_found
     _system(fake_client, [0, 1])
     _poll(gateway, reads)
-    assert gateway.skipped_unit_returned
+    assert gateway.new_unit_found

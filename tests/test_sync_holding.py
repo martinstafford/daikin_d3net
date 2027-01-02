@@ -8,42 +8,37 @@ from the HA system will be ignored".
 
 import asyncio
 
-from conftest import regs
+from modbus_connection import ModbusError
+import pytest
+
+from conftest import CAPABILITY, HOLDING_OFF, HOLDING_ON, STATUS_OFF, STATUS_ON, regs
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
 from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
 
-PROPS = D3netUnit.SYNC_PROPERTIES
-
-# Real registers from a unit before and after being turned off at the wall.
-STATUS_ON = (
-    "0001000000000001 0100001000010010 0000000011110000 "
-    "0000000000000000 0000000011101000 1000000000000000"
-)
-STATUS_OFF = (
-    "0001000000000000 0100001000010010 0000000011110000 "
-    "0000000000000000 0000000011101000 1000000000000000"
-)
-HOLDING_ON = "0001000001100001 0000001000000010 0000000011110000"
-HOLDING_OFF = "0001000001100000 0000001000000010 0000000011110000"
+PROPS = ["power", "fan_direct", "fan_speed", "operating_mode", "temp_setpoint"]
 
 
 def _unit(fake_client, status: str, holding: str) -> D3netUnit:
     fake_client.set_input(2000, regs(status))
     fake_client.set_holding(2000, regs(holding))
-    gateway = D3netGateway(lambda: fake_client, 1)
-    return D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(status)))
+    gateway = D3netGateway(fake_client)
+    return D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(status))
+    )
 
 
-def test_differs_detects_a_stale_power_bit_without_changing_anything():
-    holding = UnitHolding(regs(HOLDING_ON))
-    assert holding.differs(UnitStatus(regs(STATUS_OFF)), PROPS)
-    assert holding.registers == regs(HOLDING_ON)
-    assert not holding.dirty
-
-
-def test_differs_is_false_when_in_sync():
-    assert not UnitHolding(regs(HOLDING_ON)).differs(UnitStatus(regs(STATUS_ON)), PROPS)
-    assert not UnitHolding(regs(HOLDING_OFF)).differs(UnitStatus(regs(STATUS_OFF)), PROPS)
+@pytest.mark.parametrize(
+    ("holding", "status", "dirty"),
+    [
+        (HOLDING_ON, STATUS_OFF, True),
+        (HOLDING_ON, STATUS_ON, False),
+        (HOLDING_OFF, STATUS_OFF, False),
+    ],
+)
+def test_sync_is_only_dirty_when_it_changes_something(holding, status, dirty):
+    registers = UnitHolding(regs(holding))
+    registers.sync(UnitStatus(regs(status)), PROPS)
+    assert registers.dirty is dirty
 
 
 def test_written_without_timestamp_does_not_start_read_delay():
@@ -58,7 +53,7 @@ def test_poll_after_wall_change_syncs_holding_once(fake_client):
     # HA last turned the unit on; it has since been turned off at the wall.
     unit = _unit(fake_client, STATUS_OFF, HOLDING_ON)
 
-    asyncio.run(unit.async_update_status())
+    asyncio.run(unit.async_update())
 
     # One write, copying the unit's state: only the power bit changes.
     assert [(address, values) for _, address, values in fake_client.writes] == [
@@ -68,7 +63,7 @@ def test_poll_after_wall_change_syncs_holding_once(fake_client):
     assert not unit._holding.writeWithin(CACHE_WRITE)
 
     # Nothing more to do on later polls, and holding isn't re-read.
-    asyncio.run(unit.async_update_status())
+    asyncio.run(unit.async_update())
     assert len(fake_client.writes) == 1
     assert len(fake_client.holding_reads) == 1
 
@@ -76,8 +71,8 @@ def test_poll_after_wall_change_syncs_holding_once(fake_client):
 def test_poll_in_sync_writes_nothing(fake_client):
     unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
 
-    asyncio.run(unit.async_update_status())
-    asyncio.run(unit.async_update_status())
+    asyncio.run(unit.async_update())
+    asyncio.run(unit.async_update())
 
     assert fake_client.writes == []
     assert len(fake_client.holding_reads) == 1
@@ -91,13 +86,11 @@ def test_command_after_wall_change_is_a_single_write(fake_client):
     register, not a sync write followed by a write back to the old value.
     """
     unit = _unit(fake_client, STATUS_OFF, HOLDING_ON)
-    asyncio.run(unit.async_update_status())
+    asyncio.run(unit.async_update())
     fake_client.writes.clear()
 
     async def turn_on():
-        await unit.async_write_prepare()
-        unit.status.power = True
-        await unit.async_write_commit()
+        await unit.async_set(power=True)
 
     asyncio.run(turn_on())
     assert [UnitHolding(values).power for _, _, values in fake_client.writes] == [True]
@@ -109,10 +102,8 @@ def test_no_sync_while_a_command_is_pending(fake_client):
     unit = _unit(fake_client, STATUS_OFF, HOLDING_OFF)
 
     async def turn_on_then_poll():
-        await unit.async_write_prepare()
-        unit.status.power = True
-        await unit.async_write_commit()
-        await unit.async_update_status()
+        await unit.async_set(power=True)
+        await unit.async_update()
 
     asyncio.run(turn_on_then_poll())
     assert [UnitHolding(values).power for _, _, values in fake_client.writes] == [True]
@@ -123,12 +114,69 @@ def test_failed_sync_is_retried_on_the_next_poll(fake_client):
     unit = _unit(fake_client, STATUS_OFF, HOLDING_ON)
 
     fake_client.fail_writes = True
-    asyncio.run(unit.async_update_status())  # must not raise
+    asyncio.run(unit.async_update())  # must not raise
     assert unit.status.power is False
     assert fake_client.writes == []
 
     fake_client.fail_writes = False
-    asyncio.run(unit.async_update_status())
+    asyncio.run(unit.async_update())
     assert [values for _, _, values in fake_client.writes] == [regs(HOLDING_OFF)]
     # Holding was read again after the failure.
     assert len(fake_client.holding_reads) == 2
+
+
+def test_failed_command_does_not_hide_a_later_change(fake_client):
+    """A failed command used to stop polls from copying status to holding.
+
+    The unit is then turned off at the wall, so turning it on has to write off
+    first. Otherwise holding already has on, and the command is ignored.
+    """
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    asyncio.run(unit.async_update())
+
+    fake_client.fail_writes = True
+    with pytest.raises(ModbusError):
+        asyncio.run(unit.async_set(power=False))
+    assert unit.status.power
+    fake_client.fail_writes = False
+
+    fake_client.set_input(2000, regs(STATUS_OFF))
+    asyncio.run(unit.async_update())
+    asyncio.run(unit.async_set(power=True))
+    powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
+    assert powers == [False, True]
+
+
+def test_command_during_a_poll_keeps_its_result(shared_gateway):
+    """A poll that was already reading the old state used to replace the new one."""
+    fake_client = shared_gateway.fake
+    fake_client.set_input(2000, regs(STATUS_OFF))
+    fake_client.set_holding(2000, regs(HOLDING_OFF))
+    gateway = D3netGateway(shared_gateway.connect().for_unit(1))
+    unit = D3netUnit(
+        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(STATUS_OFF))
+    )
+
+    async def run():
+        await unit.async_update()
+        shared_gateway.hold = 2000
+        poll = asyncio.create_task(unit.async_update())
+        await shared_gateway.held.wait()
+        command = asyncio.create_task(unit.async_set(power=True))
+        await asyncio.sleep(0.02)
+        shared_gateway.release.set()
+        await asyncio.gather(poll, command)
+
+    asyncio.run(run())
+    assert unit.status.power
+    assert fake_client.holding[2000] & 1
+
+
+def test_an_interrupted_filter_reset_is_ended(fake_client):
+    """The filter sign never comes back while the reset is left on."""
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    fake_client.holding[2001] |= 0xF0
+    asyncio.run(unit.async_update())
+    assert not UnitHolding(
+        [fake_client.holding[2000 + i] for i in range(3)]
+    ).filter_reset

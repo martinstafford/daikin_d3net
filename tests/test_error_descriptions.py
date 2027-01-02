@@ -1,16 +1,11 @@
 """Meanings of the error codes, in every language. Needs Home Assistant."""
 
-import asyncio
 import json
-import pathlib
-import sys
 from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("homeassistant")
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 
 from homeassistant.helpers.translation import async_get_translations  # noqa: E402
 
@@ -22,10 +17,9 @@ from custom_components.daikin_d3net.d3net.encoding import UnitError  # noqa: E40
 from custom_components.daikin_d3net.sensor import (  # noqa: E402
     D3netSensorErrorDescription,
 )
-from test_config_flow import home_assistant  # noqa: E402
+from ha_helpers import LANGUAGES, ROOT  # noqa: E402
 
-TRANSLATIONS = ROOT / "custom_components" / "daikin_d3net" / "translations"
-LANGUAGES = sorted(TRANSLATIONS.glob("*.json"))
+ENGLISH = next(path for path in LANGUAGES if path.stem == "en")
 
 
 def _meanings(path):
@@ -44,7 +38,7 @@ def _sensor(errors):
 @pytest.mark.parametrize("path", LANGUAGES, ids=lambda path: path.stem)
 def test_every_language_has_every_code(path):
     meanings = _meanings(path)
-    assert set(meanings) == set(_meanings(TRANSLATIONS / "en.json"))
+    assert set(meanings) == set(_meanings(ENGLISH))
     assert all(meaning.strip() for meaning in meanings.values())
 
 
@@ -70,13 +64,12 @@ def test_state(errors, state):
 
 
 @pytest.mark.parametrize("path", LANGUAGES, ids=lambda path: path.stem)
-def test_home_assistant_loads_the_meanings(tmp_path, path):
+def test_home_assistant_loads_the_meanings(in_hass, tmp_path, path):
     (tmp_path / "custom_components").symlink_to(ROOT / "custom_components")
 
-    async def run():
-        async with home_assistant(tmp_path) as hass:
-            return await async_get_translations(hass, path.stem, "entity", [DOMAIN])
+    async def run(hass):
+        return await async_get_translations(hass, path.stem, "entity", [DOMAIN])
 
-    loaded = asyncio.run(run())
+    loaded = in_hass(run)
     key = f"component.{DOMAIN}.entity.sensor.error_description.state.u4"
     assert loaded[key] == _meanings(path)["u4"]

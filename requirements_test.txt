@@ -1,2 +1,2 @@
-pymodbus>=3.10.0
+modbus-connection>=4.12.7
 pytest>=8

@@ -7,11 +7,17 @@ Home Assistant custom component to integrate with the Daikin DTA116A51 DIII-Net/
 
 Developed against a VRV IV-S system, DTA116A51 and Modbus RTU/TCP gateway. 
 
-It currently supports communication over **Modbus TCP** and **Modbus RTU** over TCP. Unfortunately, the DCPA01 is not supported and no documentation is available.
+It supports **Modbus TCP** and **Modbus RTU over TCP**, through a network gateway, and **serial Modbus RTU**, through a USB to RS-485 converter. Unfortunately, the DCPA01 is not supported and no documentation is available.
 
 Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
 Entities are named after their device. When you rename a device, such as Daikin 1-00 to Lounge, entities that are added later use the new name too.
+
+Entity names are in your Home Assistant language. The options and states of Mode, State and the fan and ventilation entities are in English.
+
+### Auto mode
+
+In a unit's auto mode the system chooses between heating and cooling to keep to the setpoint. Climate shows this as `heat_cool`, as Home Assistant's `auto` is for modes where you can't set the temperature. It was `auto` in v2.0.1 and earlier, so change any automations that use that with Climate. The Mode and State entities still call it Auto.
 
 ### Unit status
 
@@ -30,7 +36,9 @@ Some units have more than an ordinary indoor unit. These entities are only added
 - **Low Noise**, to run more quietly.
 - **Ventilation Mode** and **Ventilation Rate**, for a VAM ventilation unit. Ventilation units don't have the entities for heating and cooling, such as Climate.
 
-What a unit supports is checked when the integration starts, so reload it after changing your units. These follow Daikin's design guide, but haven't been tested with real units. Please report how they work with yours.
+Applied units don't report a room temperature or setpoint, so they don't have those entities. They are recognised by not reporting any limits for the setpoint.
+
+What a unit supports is checked when the integration starts, so reload it after changing a unit for a different one. These follow Daikin's design guide, but haven't been tested with real units. Please report how they work with yours.
 
 ### System
 
@@ -70,9 +78,24 @@ OR
 
 Download the [latest release](https://github.com/martinstafford/daikin_d3net/releases) and place the content in the Home Assistant `config/custom_components/daikin_d3net` folder.
 
-After rebooting Home Assistant, this integration can be configured through the integration setup UI. The connection is tested before it is saved, so the gateway needs to be online.
+After rebooting Home Assistant, this integration can be configured through the integration setup UI. The connection is tested before it is saved, so the gateway or adapter needs to be online.
 
-To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. The new settings are tested in the same way. The entity prefix can't be changed.
+First choose how the adapter is connected:
+
+- **Network gateway**, for a Modbus TCP or Modbus RTU over TCP gateway.
+- **Serial port**, for a USB to RS-485 converter on the computer that runs Home Assistant. The speed, parity and stop bits have to match the switches on the adapter, which are 9600 bps, even parity and 1 stop bit when they are all off. This hasn't been tested with a real converter yet, so please report how it works with yours.
+
+See [hardware.md](hardware.md) for examples.
+
+Several adapters can share a Modbus gateway or a serial port, each with its own slave ID. Add the integration once for each, with the same connection settings but a different prefix. They take turns on one connection, along with any other Home Assistant integration that uses it through Home Assistant's Modbus integration.
+
+The connection stays open between polls. If something outside Home Assistant also uses the gateway, make sure that the gateway supports several connections.
+
+If the adapter is still starting up, the integration waits and tries again until it is ready.
+
+A unit that you add later is found by itself. After removing one, reload the integration and delete its device from the device's page.
+
+To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. You can also change between a gateway and a serial port, and keep your entities. If several adapters share a serial port, changing its speed, parity or stop bits for one changes them for all. The new settings are tested in the same way. The entity prefix can't be changed.
 
 How often the units are polled, every 10 seconds by default, can be changed with Configure on the same page.
 

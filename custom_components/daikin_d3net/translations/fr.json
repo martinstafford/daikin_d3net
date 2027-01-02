@@ -1,16 +1,23 @@
 {
     "config": {
         "abort": {
-            "already_configured": "L'appareil est déjà configuré",
             "reconfigure_successful": "La reconfiguration a réussi"
         },
         "error": {
             "already_configured": "L'appareil est déjà configuré",
             "cannot_connect": "Échec de connexion",
-            "unknown": "Erreur inattendue"
+            "name_exists": "Une autre entrée utilise déjà ce préfixe",
+            "device_in_use": "Le port série est déjà utilisé avec d'autres paramètres"
         },
         "step": {
             "user": {
+                "title": "Comment l'adaptateur Daikin est-il connecté ?",
+                "menu_options": {
+                    "network": "Passerelle réseau",
+                    "serial": "Port série"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Adresse de la passerelle Modbus",
                     "name": "Préfixe des entités Modbus Daikin",
@@ -20,14 +27,42 @@
                 },
                 "title": "Saisissez les informations de connexion de votre passerelle Modbus DIII-Net"
             },
+            "serial": {
+                "title": "Saisissez les informations de connexion série de votre adaptateur DIII-Net",
+                "description": "La vitesse, la parité et les bits d'arrêt doivent correspondre aux interrupteurs de l'adaptateur.",
+                "data": {
+                    "name": "Préfixe des entités Modbus Daikin",
+                    "device": "Port série",
+                    "d3net_slave": "ID d'esclave Modbus",
+                    "baudrate": "Vitesse",
+                    "framing": "Parité et bits d'arrêt"
+                }
+            },
             "reconfigure": {
+                "title": "Comment l'adaptateur Daikin est-il connecté maintenant ?",
+                "menu_options": {
+                    "reconfigure_network": "Passerelle réseau",
+                    "reconfigure_serial": "Port série"
+                }
+            },
+            "reconfigure_network": {
                 "title": "Mettez à jour les informations de connexion de votre passerelle Modbus DIII-Net",
-                "description": "Le préfixe des entités ne peut pas être modifié.",
+                "description": "Le préfixe des entités reste le même, car vos entités sont nommées d'après lui.",
                 "data": {
                     "host": "Adresse de la passerelle Modbus",
                     "port": "Port de la passerelle Modbus",
                     "d3net_slave": "ID d'esclave Modbus",
                     "modbus_protocol": "Protocole Modbus"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "Mettez à jour les informations de connexion série de votre adaptateur DIII-Net",
+                "description": "La vitesse, la parité et les bits d'arrêt doivent correspondre aux interrupteurs de l'adaptateur. Le préfixe des entités reste le même, car vos entités sont nommées d'après lui.",
+                "data": {
+                    "device": "Port série",
+                    "d3net_slave": "ID d'esclave Modbus",
+                    "baudrate": "Vitesse",
+                    "framing": "Parité et bits d'arrêt"
                 }
             }
         }
@@ -45,9 +80,100 @@
             }
         }
     },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "Paire, 1 bit d'arrêt",
+                "odd_1": "Impaire, 1 bit d'arrêt",
+                "none_2": "Aucune, 2 bits d'arrêt",
+                "none_1": "Aucune, 1 bit d'arrêt"
+            }
+        }
+    },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "Alerte filtre"
+            },
+            "hot_water_requested": {
+                "name": "Eau chaude demandée"
+            },
+            "forced_off": {
+                "name": "Arrêt forcé"
+            },
+            "demand": {
+                "name": "Demande"
+            },
+            "defrost_or_hot_start": {
+                "name": "Dégivrage ou démarrage à chaud"
+            },
+            "fan_running": {
+                "name": "Ventilateur en marche"
+            },
+            "heater": {
+                "name": "Chauffage"
+            },
+            "problem": {
+                "name": "Problème"
+            },
+            "communication": {
+                "name": "Communication"
+            },
+            "adapter_ready": {
+                "name": "Adaptateur prêt"
+            },
+            "other_controller": {
+                "name": "Autre contrôleur présent"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "Réinitialiser le filtre"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "Consigne"
+            },
+            "heating_water_setpoint": {
+                "name": "Consigne d'eau de chauffage"
+            },
+            "cooling_water_setpoint": {
+                "name": "Consigne d'eau de refroidissement"
+            },
+            "hot_water_setpoint": {
+                "name": "Consigne d'eau chaude"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "Mode"
+            },
+            "fan_speed": {
+                "name": "Vitesse du ventilateur"
+            },
+            "fan_direction": {
+                "name": "Direction du flux d'air"
+            },
+            "ventilation_mode": {
+                "name": "Mode de ventilation"
+            },
+            "ventilation_rate": {
+                "name": "Débit de ventilation"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "Température"
+            },
+            "state": {
+                "name": "État"
+            },
+            "error_code": {
+                "name": "Code d'erreur"
+            },
             "error_description": {
+                "name": "Description de l'erreur",
                 "state": {
                     "none": "Aucune erreur",
                     "a0": "Dispositif de protection externe activé",
@@ -222,11 +348,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "Maître froid/chaud",
                 "state": {
                     "undecided": "Non défini",
                     "slave": "Esclave",
                     "master": "Maître"
                 }
+            },
+            "units_calling": {
+                "name": "Unités en demande"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "Alimentation"
+            },
+            "hot_water_reheat": {
+                "name": "Réchauffage de l'eau chaude"
+            },
+            "low_noise": {
+                "name": "Silencieux"
             }
         }
     }

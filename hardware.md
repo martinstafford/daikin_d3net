@@ -141,3 +141,13 @@ The DTA116A51 is installed in the outdoor unit (RXYQ12BYM), as the instructions 
     ![Waveshare RS485 TO ETH (B) Settings](./images/Waveshare-RS485-TO-ETH-B.png)
 
 4.  **Home Assistant:** Choose **Modbus RTU over TCP** as the Modbus protocol when adding the integration.
+
+## 3.C Serial, with a USB to RS-485 converter
+
+If the DTA116A51 is within reach of the computer that runs Home Assistant, it doesn't need a network gateway. Daikin allows up to 500 m of RS485 cable. This hasn't been tested yet, so please report how it works for you.
+
+1.  **Wiring:** Connect the converter to the DTA116A51's RS485 interface, and plug it into the computer.
+
+2.  **Home Assistant:** Choose **Serial port** when adding the integration, then the converter, and match the DTA parameters: slave ID 1, 9600 bps, even parity and 1 stop bit with the switch settings above.
+
+Nothing else can use the serial port at the same time, apart from integrations that use it through Home Assistant's Modbus integration with the same settings.

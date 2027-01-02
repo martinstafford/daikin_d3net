@@ -1,85 +1,51 @@
+"""Daikin Modbus Switch Entities."""
+
 from __future__ import annotations
 
-import logging
 from typing import Any
 
-from homeassistant.components.climate import HVACMode
 from homeassistant.components.switch import (
     SwitchDeviceClass,
     SwitchEntity,
     SwitchEntityDescription,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .__init__ import D3netCoordinator
-from .const import (
-    MODE_DAIKIN_HA,
-    MODE_HA_DAIKIN,
-    MODE_HA_TEXT,
-    MODE_TEXT_HA,
-    OPERATION_MODE_ICONS,
-)
+from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
-_LOGGER = logging.getLogger(__name__)
+# The gateway makes its requests one at a time
+PARALLEL_UPDATES = 0
 
-
-# The key is the property of D3netUnitExtras
-EXTRA_SWITCHES = (
+# The key is the property of the unit, and the name is part of the unique id
+SWITCHES = (
     SwitchEntityDescription(
-        key="reheat", name="Hot Water Reheat", icon="mdi:water-boiler"
+        key="power", name="Power", device_class=SwitchDeviceClass.SWITCH
     ),
-    SwitchEntityDescription(key="low_noise", name="Low Noise", icon="mdi:volume-low"),
+    SwitchEntityDescription(key="reheat", name="Hot Water Reheat"),
+    SwitchEntityDescription(key="low_noise", name="Low Noise"),
 )
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: D3netConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Initialize all the Climate Entities."""
-    coordinator: D3netCoordinator = entry.runtime_data
-    entities = []
-    for unit in coordinator.gateway.units:
-        entities.append(D3netSwitchPower(coordinator, unit))
-        entities.extend(
-            D3netSwitchExtra(coordinator, unit, description)
-            for description in EXTRA_SWITCHES
-            if unit.supports(description.key)
-        )
-    async_add_entities(entities)
+    """Initialize all the Switch Entities."""
+    coordinator = entry.runtime_data
+    async_add_entities(
+        D3netSwitch(coordinator, unit, description)
+        for unit in coordinator.gateway.units
+        for description in SWITCHES
+        if unit.supports(description.key)
+    )
 
 
-class D3netSwitchPower(D3netEntity, SwitchEntity):
-    """Binary Sensor object for filter cleaning alter."""
-
-    def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
-        """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
-        self._set_name("Power")
-        self._attr_device_class = SwitchDeviceClass.SWITCH
-        self._attr_icon = "mdi:power-standby"
-
-    @property
-    def is_on(self) -> bool:
-        """State of the Unit power."""
-        return self._unit.status.power
-
-    async def async_turn_on(self, **kwargs):
-        """Turn the entity on."""
-        async with self._async_write() as unit:
-            unit.status.power = True
-
-    async def async_turn_off(self, **kwargs):
-        """Turn the entity off."""
-        async with self._async_write() as unit:
-            unit.status.power = False
-
-
-class D3netSwitchExtra(D3netEntity, SwitchEntity):
-    """Switch object for a function that only some units have."""
+class D3netSwitch(D3netEntity, SwitchEntity):
+    """Switch object for the power or a function of a unit."""
 
     def __init__(
         self,
@@ -87,20 +53,19 @@ class D3netSwitchExtra(D3netEntity, SwitchEntity):
         unit: D3netUnit,
         description: SwitchEntityDescription,
     ) -> None:
-        """Initialize custom properties for this switch."""
-        super().__init__(coordinator, unit)
+        """Initialize the switch from its description."""
+        super().__init__(coordinator, unit, description.name)
         self.entity_description = description
-        self._set_name(description.name)
 
     @property
     def is_on(self) -> bool:
         """Whether the function is on."""
-        return getattr(self._unit.extras.status, self.entity_description.key)
+        return self._unit.value(self.entity_description.key)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the function on."""
-        await self._async_set_extra(self.entity_description.key, True)
+        await self._async_set(**{self.entity_description.key: True})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the function off."""
-        await self._async_set_extra(self.entity_description.key, False)
+        await self._async_set(**{self.entity_description.key: False})

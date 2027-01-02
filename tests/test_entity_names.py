@@ -1,7 +1,5 @@
 """Entities are named after their device, also when it was renamed. Needs Home Assistant."""
 
-import asyncio
-
 import pytest
 
 pytest.importorskip("homeassistant")
@@ -16,31 +14,14 @@ from custom_components.daikin_d3net.entity import (  # noqa: E402
     D3netEntity,
     D3netSystemEntity,
 )
-from test_config_flow import (  # noqa: E402, F401
-    OLD,
-    add_entry,
-    clients,
-    home_assistant,
-    states,
-)
+from ha_helpers import poll, states  # noqa: E402
 
 
 @pytest.fixture
-def unit(clients, fake_client):  # noqa: F811
+def unit(clients, fake_client):
     """A unit that can gain Low Noise, as it only heats and cools."""
     fake_client.set_input(1000, [0b110, 0x1220, 0x0E1C])
     return fake_client
-
-
-def _run(tmp_path, step):
-    async def run():
-        async with home_assistant(tmp_path) as hass:
-            entry = await add_entry(hass, "Daikin", OLD)
-            await entry.runtime_data.async_refresh()
-            await hass.async_block_till_done()
-            await step(hass, entry)
-
-    asyncio.run(run())
 
 
 def _entries(hass, entry):
@@ -64,11 +45,10 @@ def _rename(hass, entry, old, new):
 
 async def _reload(hass, entry):
     await hass.config_entries.async_reload(entry.entry_id)
-    await entry.runtime_data.async_refresh()
-    await hass.async_block_till_done()
+    await poll(hass, entry)
 
 
-def test_names_and_ids_without_a_rename(tmp_path, unit):
+def test_names_and_ids_without_a_rename(with_entry, unit):
     async def step(hass, entry):
         found = states(hass, entry)
         for unique_id, entity_id, name in (
@@ -83,10 +63,10 @@ def test_names_and_ids_without_a_rename(tmp_path, unit):
             state = found[unique_id]
             assert (state.entity_id, state.name) == (entity_id, name)
 
-    _run(tmp_path, step)
+    with_entry(step)
 
 
-def test_new_entity_uses_the_name_of_a_renamed_device(tmp_path, unit):
+def test_new_entity_uses_the_name_of_a_renamed_device(with_entry, unit):
     async def step(hass, entry):
         before = _entries(hass, entry)
         _rename(hass, entry, "Daikin 1-00", "Lounge")
@@ -100,24 +80,25 @@ def test_new_entity_uses_the_name_of_a_renamed_device(tmp_path, unit):
         assert found["Daikin 1-00 Power"].name == "Lounge Power"
         assert found["Daikin 1-00"].name == "Lounge"
 
-    _run(tmp_path, step)
+    with_entry(step)
 
 
-def test_system_entities_follow_their_device(tmp_path, unit):
+def test_system_entities_follow_their_device(with_entry, unit):
     async def step(hass, entry):
         _rename(hass, entry, "Daikin System", "Plant")
         await _reload(hass, entry)
         assert states(hass, entry)[f"{entry.entry_id}_demand"].name == "Plant Demand"
 
-    _run(tmp_path, step)
+    with_entry(step)
 
 
-def test_update_from_names_with_the_original_prefix(tmp_path, unit):
+def test_update_from_names_with_the_original_prefix(with_entry, unit):
     """Entities from before this was changed keep their ids and the user's names."""
 
     def old_name(self):
         if isinstance(self, D3netSystemEntity):
-            return f"{self.coordinator.system_name} {self._attr_name}"
+            name = self.translation_key.replace("_", " ").title()
+            return f"{self.coordinator.system_name} {name}"
         return self._attr_unique_id
 
     async def step(hass, entry):
@@ -158,7 +139,7 @@ def test_update_from_names_with_the_original_prefix(tmp_path, unit):
                 base, "has_entity_name", property(lambda self: False), raising=False
             )
             old_names.setattr(base, "name", property(old_name), raising=False)
-        _run(tmp_path, step)
+        with_entry(step)
 
 
 @pytest.mark.parametrize(
@@ -168,7 +149,7 @@ def test_update_from_names_with_the_original_prefix(tmp_path, unit):
         ("climate", "climate.daikin_1_00", "Lounge"),
     ],
 )
-def test_failed_command_names_the_device(tmp_path, unit, domain, entity_id, name):
+def test_failed_command_names_the_device(with_entry, unit, domain, entity_id, name):
     async def step(hass, entry):
         _rename(hass, entry, "Daikin 1-00", "Lounge")
         await hass.async_block_till_done()
@@ -178,4 +159,4 @@ def test_failed_command_names_the_device(tmp_path, unit, domain, entity_id, name
                 domain, "turn_off", {"entity_id": entity_id}, blocking=True
             )
 
-    _run(tmp_path, step)
+    with_entry(step)

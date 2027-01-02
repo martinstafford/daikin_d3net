@@ -1,38 +1,41 @@
-from __future__ import annotations
+"""Daikin Modbus Sensor Entities."""
 
-import logging
+from __future__ import annotations
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .__init__ import D3netCoordinator
-from .const import MODE_DAIKIN_HA, MODE_HA_TEXT, OPERATION_MODE_ICONS
+from .const import MODE_DAIKIN_TEXT
+from .coordinator import D3netConfigEntry, D3netCoordinator
 from .d3net.const import D3netCoolHeatMaster
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity, D3netSystemEntity
 
-_LOGGER = logging.getLogger(__name__)
+# The gateway makes its requests one at a time
+PARALLEL_UPDATES = 0
 
 # State of a ventilation unit that is on
 VENTILATION = "Ventilation"
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: D3netConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Initialize all the Climate Entities."""
-    coordinator: D3netCoordinator = entry.runtime_data
+    """Initialize all the Sensor Entities."""
+    coordinator = entry.runtime_data
     entities: list[SensorEntity] = [D3netSensorUnitsCalling(coordinator)]
     for unit in coordinator.gateway.units:
-        if not unit.is_ventilation:
+        if unit.has_room_temperature:
             entities.append(D3netSensorTemperature(coordinator, unit))
+        if not unit.is_ventilation:
             entities.append(D3netSensorCoolHeatMaster(coordinator, unit))
         entities.append(D3netSensorState(coordinator, unit))
         entities.append(D3netSensorErrorCode(coordinator, unit))
@@ -45,10 +48,10 @@ class D3netSensorTemperature(D3netEntity, SensorEntity):
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
+        super().__init__(coordinator, unit, "Temperature")
         self._attr_device_class = SensorDeviceClass.TEMPERATURE
+        self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-        self._set_name("Temperature")
         self._attr_suggested_display_precision = 1
 
     @property
@@ -62,13 +65,12 @@ class D3netSensorState(D3netEntity, SensorEntity):
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
+        super().__init__(coordinator, unit, "State")
         self._attr_device_class = SensorDeviceClass.ENUM
         self._attr_options = (
-            [VENTILATION] if unit.is_ventilation else list(MODE_HA_TEXT.values())
+            [VENTILATION] if unit.is_ventilation else list(MODE_DAIKIN_TEXT.values())
         )
         self._attr_options.append("Off")
-        self._set_name("State")
 
     @property
     def native_value(self) -> str | None:
@@ -77,14 +79,12 @@ class D3netSensorState(D3netEntity, SensorEntity):
             return "Off"
         if self._unit.is_ventilation:
             return VENTILATION
-        return MODE_HA_TEXT.get(MODE_DAIKIN_HA.get(self._unit.status.operating_mode))
+        return MODE_DAIKIN_TEXT.get(self._unit.status.operating_mode)
 
     @property
     def icon(self) -> str:
         """Icon for operating mode."""
-        if not self._unit.status.power:
-            return "mdi:power-standby"
-        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
+        return self._state_icon
 
 
 class D3netSensorErrorCode(D3netEntity, SensorEntity):
@@ -92,10 +92,8 @@ class D3netSensorErrorCode(D3netEntity, SensorEntity):
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
-        self._set_name("Error Code")
+        super().__init__(coordinator, unit, "Error Code")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_icon = "mdi:alert-circle-outline"
 
     @property
     def native_value(self) -> str | None:
@@ -114,11 +112,8 @@ class D3netSensorErrorDescription(D3netEntity, SensorEntity):
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
-        self._attr_translation_key = "error_description"
-        self._set_name("Error Description")
+        super().__init__(coordinator, unit, "Error Description")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_icon = "mdi:alert-circle-outline"
 
     @property
     def native_value(self) -> str | None:
@@ -132,13 +127,10 @@ class D3netSensorCoolHeatMaster(D3netEntity, SensorEntity):
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, unit)
+        super().__init__(coordinator, unit, "Cool/Heat Master")
         self._attr_device_class = SensorDeviceClass.ENUM
         self._attr_options = [state.name.lower() for state in D3netCoolHeatMaster]
-        self._attr_translation_key = "cool_heat_master"
-        self._set_name("Cool/Heat Master")
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_icon = "mdi:sun-snowflake-variant"
 
     @property
     def native_value(self) -> str | None:
@@ -152,9 +144,8 @@ class D3netSensorUnitsCalling(D3netSystemEntity, SensorEntity):
 
     def __init__(self, coordinator: D3netCoordinator) -> None:
         """Initialize custom properties for this sensor."""
-        super().__init__(coordinator, "units_calling", "Units Calling")
+        super().__init__(coordinator, "units_calling")
         self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_icon = "mdi:thermostat"
 
     @property
     def native_value(self) -> int:

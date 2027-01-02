@@ -5,15 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import CONF_HOST
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_DEVICE, CONF_HOST
 from homeassistant.core import HomeAssistant
 
-from . import D3netCoordinator
+from .coordinator import D3netConfigEntry
 from .d3net.gateway import D3netUnit
 
-# The unique id of an entry is its host
-TO_REDACT = {CONF_HOST, "unique_id"}
+# A serial port can have the serial number of its converter in its path, and the
+# unique id of an older entry is its host
+TO_REDACT = {CONF_DEVICE, CONF_HOST, "unique_id"}
 
 
 def _unit_diagnostics(unit: D3netUnit) -> dict[str, Any]:
@@ -35,7 +36,7 @@ def _unit_diagnostics(unit: D3netUnit) -> dict[str, Any]:
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: D3netConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for an entry.
 
@@ -47,7 +48,7 @@ async def async_get_config_entry_diagnostics(
         "state": entry.state.value,
     }
     if entry.state is ConfigEntryState.LOADED:
-        coordinator: D3netCoordinator = entry.runtime_data
+        coordinator = entry.runtime_data
         diagnostics["last_update_success"] = coordinator.last_update_success
         diagnostics["update_interval"] = coordinator.update_interval.total_seconds()
         diagnostics["system"] = str(coordinator.gateway.system)

@@ -4,9 +4,12 @@
   "categories": [ "climate.heat_pumps_air_conditioning" ],
   "codeowners": [ "@martinstafford" ],
   "config_flow": true,
+  "dependencies": ["modbus", "usb"],
   "documentation": "https://github.com/martinstafford/daikin_d3net",
+  "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/martinstafford/daikin_d3net/issues",
-  "requirements": ["pymodbus>=3.10.0"],
-  "version": "1.9.0"
+  "loggers": ["modbus_connection", "tmodbus"],
+  "requirements": [],
+  "version": "2.1.0"
 }

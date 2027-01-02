@@ -1,12 +1,17 @@
 """Registers that only ventilation, water heating and other specialised units use."""
 
 import asyncio
-from types import SimpleNamespace
 
+from modbus_connection import (
+    IllegalDataAddressError,
+    ModbusConnectionError,
+    ModbusError,
+)
 import pytest
 
+from conftest import CAPABILITY, add_unit
 from d3net import gateway as gateway_module
-from d3net.const import D3netVentilationMode, D3netVentilationRate
+from d3net.const import D3netFanSpeed, D3netVentilationMode, D3netVentilationRate
 from d3net.encoding import (
     UnitCapability,
     UnitExtraCapability,
@@ -27,9 +32,8 @@ def set_units(fake_client):
     fake_client.set_input(0, [1, 0b11111])
     for index in (ORDINARY, HYDROBOX, HEATER):
         # Units that heat water only have heating and cooling modes
-        modes = 0xD517 if index == ORDINARY else 0b110
-        fake_client.set_input(1000 + index * 3, [modes, 0x1220, 0x0E1C])
-        fake_client.set_input(2000 + index * 6, [1, 0x0202, 240, 0, 232, 0])
+        modes = CAPABILITY[0] if index == ORDINARY else 0b110
+        add_unit(fake_client, index, [modes, *CAPABILITY[1:]])
     # Every capability. Cooling -5 to 20, heating 25 to 55
     fake_client.set_input(1400 + HYDROBOX * 4, [0b110110, 0x14FB, 0x3719])
     fake_client.set_input(2800 + HYDROBOX * 4, HYDROBOX_STATUS)
@@ -44,10 +48,9 @@ def set_units(fake_client):
 
 
 @pytest.fixture
-def gateway(fake_client, monkeypatch):
-    monkeypatch.setattr(gateway_module, "WRITE_INTERVAL", 0)
+def gateway(fake_client):
     set_units(fake_client)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     return gateway
 
@@ -70,23 +73,33 @@ def test_only_supported_properties_are_found(gateway):
         None,
         ["heating_water_setpoint"],
     ]
-    assert [unit.has_ventilation_rate for unit in gateway.units] == [
-        False, False, True, False, False,
+    assert [unit.supports("ventilation_rate") for unit in gateway.units] == [
+        False,
+        False,
+        True,
+        False,
+        False,
     ]
 
 
 def test_ordinary_units_need_no_extra_reads(fake_client):
     set_units(fake_client)
     fake_client.set_input(0, [1, 1 << ORDINARY])
-    asyncio.run(D3netGateway(lambda: fake_client, 1).async_setup())
+    asyncio.run(D3netGateway(fake_client).async_setup())
     # The system, and the unit's capabilities and status
     assert fake_client.reads == 3
 
 
 @pytest.mark.parametrize(
     ("registers", "expected"),
-    [(0b110, True), (0b1110, True), (1, False), (1 << 4, False),
-     (1 << 11, False), (1 << 15, False)],
+    [
+        (0b110, True),
+        (0b1110, True),
+        (1, False),
+        (1 << 4, False),
+        (1 << 11, False),
+        (1 << 15, False),
+    ],
 )
 def test_units_with_fan_or_dry_control_have_no_extras(registers, expected):
     assert UnitCapability([registers, 0, 0]).may_have_extras is expected
@@ -101,7 +114,9 @@ def test_decoding():
     assert status.cooling_water_setpoint == -2.0
     assert status.storage_setpoint == 45
     assert (status.reheat, status.storage_requested, status.low_noise) == (
-        True, True, False,
+        True,
+        True,
+        False,
     )
 
 
@@ -145,7 +160,7 @@ def test_command_changes_one_field_and_holds_off_polls(gateway, fake_client):
     async def run():
         await gateway.async_update()
         fake_client.writes.clear()
-        await extras.async_set("low_noise", True)
+        await extras.async_set(low_noise=True)
         # The unit hasn't reported it yet
         await gateway.async_update()
 
@@ -160,7 +175,7 @@ def test_command_before_the_first_poll_is_a_change(gateway, fake_client):
     # Holding already has the wanted value, but the unit was changed since
     fake_client.set_holding(2400 + VENTILATION * 4, [0, 0, 0, 3 << 6])
     extras = gateway.units[VENTILATION].extras
-    asyncio.run(extras.async_set("ventilation_mode", D3netVentilationMode.BYPASS))
+    asyncio.run(extras.async_set(ventilation_mode=D3netVentilationMode.BYPASS))
     assert [values[3] >> 6 for _, _, values in fake_client.writes] == [2, 3]
 
 
@@ -168,15 +183,15 @@ def test_failed_command_keeps_the_state(gateway, fake_client):
     extras = gateway.units[HYDROBOX].extras
     asyncio.run(gateway.async_update())
     fake_client.fail_writes = True
-    with pytest.raises(ConnectionError):
-        asyncio.run(extras.async_set("low_noise", True))
+    with pytest.raises(ModbusError):
+        asyncio.run(extras.async_set(low_noise=True))
     assert not extras.status.low_noise
     assert extras.holding is None
 
 
 def test_unsupported_property_is_not_written(gateway, fake_client):
     with pytest.raises(ValueError):
-        asyncio.run(gateway.units[HEATER].extras.async_set("reheat", True))
+        asyncio.run(gateway.units[HEATER].extras.async_set(reheat=True))
     assert fake_client.writes == []
 
 
@@ -188,20 +203,49 @@ def test_adapter_without_the_registers_still_works(fake_client, monkeypatch, fai
     read = fake_client.read_input_registers
     tried = []
 
-    async def limited(address, count, device_id):
+    async def limited(address, count):
         if not (1400 <= address < 1656 or 2800 <= address < 3056):
-            return await read(address, count, device_id)
+            return await read(address, count)
         tried.append(address)
         if failure == "silent":
             await asyncio.sleep(60)
         if failure == "error":
-            raise OSError("simulated read failure")
-        return SimpleNamespace(isError=lambda: True, exception_code=2)
+            raise ModbusConnectionError("simulated read failure")
+        raise IllegalDataAddressError
 
     monkeypatch.setattr(fake_client, "read_input_registers", limited)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     asyncio.run(gateway.async_update())
     assert _properties(gateway) == [None] * 5
     # Not tried for every unit, nor again when polling
     assert len(tried) <= 2
+
+
+def test_fan_control_is_off_without_a_fan(gateway, fake_client):
+    """4P642495-1A p34. It was on for every unit that heats or cools."""
+    # An earlier version left it on
+    fake_client.set_holding(2000 + HYDROBOX * 3, [0x61, 2, 240])
+    asyncio.run(gateway.async_update())
+    control = [
+        UnitHolding([fake_client.holding[2000 + index * 3], 0, 0]).fan_control
+        for index in (ORDINARY, HYDROBOX, HEATER)
+    ]
+    assert control == [True, False, False]
+    with pytest.raises(ValueError, match="fan_speed"):
+        asyncio.run(gateway.units[HYDROBOX].async_set(fan_speed=D3netFanSpeed.Low))
+
+
+def test_unit_sends_extras_to_their_own_registers(gateway, fake_client):
+    unit = gateway.units[HYDROBOX]
+    asyncio.run(gateway.async_update())
+    fake_client.writes.clear()
+    asyncio.run(unit.async_set(low_noise=True))
+    asyncio.run(unit.async_set(power=False))
+    assert [address for _, address, _ in fake_client.writes] == [
+        2400 + HYDROBOX * 4,
+        2000 + HYDROBOX * 3,
+    ]
+    assert (unit.value("low_noise"), unit.value("power")) == (True, False)
+    with pytest.raises(ValueError):
+        asyncio.run(unit.async_set(low_noise=False, power=True))

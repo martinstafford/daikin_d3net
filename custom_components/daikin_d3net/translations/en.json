@@ -1,16 +1,23 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Device is already configured",
             "reconfigure_successful": "Re-configuration was successful"
         },
         "error": {
             "already_configured": "Device is already configured",
             "cannot_connect": "Failed to connect",
-            "unknown": "Unexpected error"
+            "name_exists": "Another entry already has this prefix",
+            "device_in_use": "The serial port is already in use with different settings"
         },
         "step": {
             "user": {
+                "title": "How is the Daikin adapter connected?",
+                "menu_options": {
+                    "network": "Network gateway",
+                    "serial": "Serial port"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Modbus Gateway Address",
                     "name": "Prefix for Daikin Modbus Entities",
@@ -20,14 +27,42 @@
                 },
                 "title": "Enter the connection details for your DIII-Net ModBus gateway"
             },
+            "serial": {
+                "title": "Enter the serial connection details of your DIII-Net adapter",
+                "description": "The speed, and the parity and stop bits, have to match the switches on the adapter.",
+                "data": {
+                    "name": "Prefix for Daikin Modbus Entities",
+                    "device": "Serial port",
+                    "d3net_slave": "Modbus Slave ID",
+                    "baudrate": "Speed",
+                    "framing": "Parity and stop bits"
+                }
+            },
             "reconfigure": {
+                "title": "How is the Daikin adapter connected now?",
+                "menu_options": {
+                    "reconfigure_network": "Network gateway",
+                    "reconfigure_serial": "Serial port"
+                }
+            },
+            "reconfigure_network": {
                 "title": "Update the connection details for your DIII-Net ModBus gateway",
-                "description": "The entity prefix can't be changed.",
+                "description": "The entity prefix stays the same, because your entities are named from it.",
                 "data": {
                     "host": "Modbus Gateway Address",
                     "port": "Modbus Gateway Port",
                     "d3net_slave": "Modbus Slave ID",
                     "modbus_protocol": "Modbus Protocol"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "Update the serial connection details of your DIII-Net adapter",
+                "description": "The speed, and the parity and stop bits, have to match the switches on the adapter. The entity prefix stays the same, because your entities are named from it.",
+                "data": {
+                    "device": "Serial port",
+                    "d3net_slave": "Modbus Slave ID",
+                    "baudrate": "Speed",
+                    "framing": "Parity and stop bits"
                 }
             }
         }
@@ -45,9 +80,100 @@
             }
         }
     },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "Even, 1 stop bit",
+                "odd_1": "Odd, 1 stop bit",
+                "none_2": "None, 2 stop bits",
+                "none_1": "None, 1 stop bit"
+            }
+        }
+    },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "Filter Warning"
+            },
+            "hot_water_requested": {
+                "name": "Hot Water Requested"
+            },
+            "forced_off": {
+                "name": "Forced Off"
+            },
+            "demand": {
+                "name": "Demand"
+            },
+            "defrost_or_hot_start": {
+                "name": "Defrost or Hot Start"
+            },
+            "fan_running": {
+                "name": "Fan Running"
+            },
+            "heater": {
+                "name": "Heater"
+            },
+            "problem": {
+                "name": "Problem"
+            },
+            "communication": {
+                "name": "Communication"
+            },
+            "adapter_ready": {
+                "name": "Adapter Ready"
+            },
+            "other_controller": {
+                "name": "Other Controller Present"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "Filter Reset"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "Setpoint"
+            },
+            "heating_water_setpoint": {
+                "name": "Heating Water Setpoint"
+            },
+            "cooling_water_setpoint": {
+                "name": "Cooling Water Setpoint"
+            },
+            "hot_water_setpoint": {
+                "name": "Hot Water Setpoint"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "Mode"
+            },
+            "fan_speed": {
+                "name": "Fan Speed"
+            },
+            "fan_direction": {
+                "name": "Fan Direction"
+            },
+            "ventilation_mode": {
+                "name": "Ventilation Mode"
+            },
+            "ventilation_rate": {
+                "name": "Ventilation Rate"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "Temperature"
+            },
+            "state": {
+                "name": "State"
+            },
+            "error_code": {
+                "name": "Error Code"
+            },
             "error_description": {
+                "name": "Error Description",
                 "state": {
                     "none": "No error",
                     "a0": "External protection device activated",
@@ -222,11 +348,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "Cool/Heat Master",
                 "state": {
                     "undecided": "Not decided",
                     "slave": "Slave",
                     "master": "Master"
                 }
+            },
+            "units_calling": {
+                "name": "Units Calling"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "Power"
+            },
+            "hot_water_reheat": {
+                "name": "Hot Water Reheat"
+            },
+            "low_noise": {
+                "name": "Low Noise"
             }
         }
     }

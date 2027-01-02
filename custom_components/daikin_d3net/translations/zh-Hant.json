@@ -1,16 +1,23 @@
 {
     "config": {
         "abort": {
-            "already_configured": "裝置已設定完成",
             "reconfigure_successful": "重新設定成功"
         },
         "error": {
             "already_configured": "裝置已設定完成",
             "cannot_connect": "連線失敗",
-            "unknown": "未預期錯誤"
+            "name_exists": "此前綴已被其他項目使用",
+            "device_in_use": "此序列埠已被其他設定使用"
         },
         "step": {
             "user": {
+                "title": "大金轉接器如何連接？",
+                "menu_options": {
+                    "network": "網路閘道器",
+                    "serial": "序列埠"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Modbus 閘道器位址",
                     "name": "大金 Modbus 實體前綴",
@@ -20,14 +27,42 @@
                 },
                 "title": "輸入 DIII-Net Modbus 閘道器的連線資訊"
             },
+            "serial": {
+                "title": "輸入 DIII-Net 轉接器的序列埠連線資訊",
+                "description": "速率、同位元和停止位元必須與轉接器上的開關一致。",
+                "data": {
+                    "name": "大金 Modbus 實體前綴",
+                    "device": "序列埠",
+                    "d3net_slave": "Modbus 從站 ID",
+                    "baudrate": "速率",
+                    "framing": "同位元和停止位元"
+                }
+            },
             "reconfigure": {
+                "title": "大金轉接器現在如何連接？",
+                "menu_options": {
+                    "reconfigure_network": "網路閘道器",
+                    "reconfigure_serial": "序列埠"
+                }
+            },
+            "reconfigure_network": {
                 "title": "更新 DIII-Net Modbus 閘道器的連線資訊",
-                "description": "實體前綴無法變更。",
+                "description": "實體前綴維持不變，因為您的實體以它命名。",
                 "data": {
                     "host": "Modbus 閘道器位址",
                     "port": "Modbus 閘道器連接埠",
                     "d3net_slave": "Modbus 從站 ID",
                     "modbus_protocol": "Modbus 通訊協定"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "更新 DIII-Net 轉接器的序列埠連線資訊",
+                "description": "速率、同位元和停止位元必須與轉接器上的開關一致。實體前綴維持不變，因為您的實體以它命名。",
+                "data": {
+                    "device": "序列埠",
+                    "d3net_slave": "Modbus 從站 ID",
+                    "baudrate": "速率",
+                    "framing": "同位元和停止位元"
                 }
             }
         }
@@ -45,9 +80,100 @@
             }
         }
     },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "偶同位，1 個停止位元",
+                "odd_1": "奇同位，1 個停止位元",
+                "none_2": "無同位，2 個停止位元",
+                "none_1": "無同位，1 個停止位元"
+            }
+        }
+    },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "濾網警告"
+            },
+            "hot_water_requested": {
+                "name": "熱水請求"
+            },
+            "forced_off": {
+                "name": "強制關閉"
+            },
+            "demand": {
+                "name": "需求"
+            },
+            "defrost_or_hot_start": {
+                "name": "除霜或熱啟動"
+            },
+            "fan_running": {
+                "name": "風扇運轉"
+            },
+            "heater": {
+                "name": "加熱器"
+            },
+            "problem": {
+                "name": "問題"
+            },
+            "communication": {
+                "name": "通訊"
+            },
+            "adapter_ready": {
+                "name": "轉接器就緒"
+            },
+            "other_controller": {
+                "name": "存在其他控制器"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "重設濾網"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "設定溫度"
+            },
+            "heating_water_setpoint": {
+                "name": "暖氣水溫設定"
+            },
+            "cooling_water_setpoint": {
+                "name": "冷氣水溫設定"
+            },
+            "hot_water_setpoint": {
+                "name": "熱水溫度設定"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "模式"
+            },
+            "fan_speed": {
+                "name": "風速"
+            },
+            "fan_direction": {
+                "name": "風向"
+            },
+            "ventilation_mode": {
+                "name": "換氣模式"
+            },
+            "ventilation_rate": {
+                "name": "換氣量"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "溫度"
+            },
+            "state": {
+                "name": "狀態"
+            },
+            "error_code": {
+                "name": "錯誤代碼"
+            },
             "error_description": {
+                "name": "錯誤說明",
                 "state": {
                     "none": "無故障",
                     "a0": "外部保護裝置動作",
@@ -222,11 +348,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "冷氣/暖氣主機",
                 "state": {
                     "undecided": "未決定",
                     "slave": "從機",
                     "master": "主機"
                 }
+            },
+            "units_calling": {
+                "name": "有需求的機組"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "電源"
+            },
+            "hot_water_reheat": {
+                "name": "熱水再加熱"
+            },
+            "low_noise": {
+                "name": "低噪音"
             }
         }
     }

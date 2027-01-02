@@ -1,16 +1,23 @@
 {
     "config": {
         "abort": {
-            "already_configured": "设备已配置",
             "reconfigure_successful": "重新配置成功"
         },
         "error": {
             "already_configured": "设备已配置",
             "cannot_connect": "连接失败",
-            "unknown": "意外错误"
+            "name_exists": "此前缀已被其他条目使用",
+            "device_in_use": "该串口已被其他设置占用"
         },
         "step": {
             "user": {
+                "title": "大金适配器如何连接？",
+                "menu_options": {
+                    "network": "网络网关",
+                    "serial": "串口"
+                }
+            },
+            "network": {
                 "data": {
                     "host": "Modbus 网关地址",
                     "name": "大金 Modbus 实体前缀",
@@ -20,14 +27,42 @@
                 },
                 "title": "输入 DIII-Net Modbus 网关的连接信息"
             },
+            "serial": {
+                "title": "输入 DIII-Net 适配器的串口连接信息",
+                "description": "速率、校验位和停止位必须与适配器上的开关一致。",
+                "data": {
+                    "name": "大金 Modbus 实体前缀",
+                    "device": "串口",
+                    "d3net_slave": "Modbus 从站 ID",
+                    "baudrate": "速率",
+                    "framing": "校验位和停止位"
+                }
+            },
             "reconfigure": {
+                "title": "大金适配器现在如何连接？",
+                "menu_options": {
+                    "reconfigure_network": "网络网关",
+                    "reconfigure_serial": "串口"
+                }
+            },
+            "reconfigure_network": {
                 "title": "更新 DIII-Net Modbus 网关的连接信息",
-                "description": "实体前缀无法更改。",
+                "description": "实体前缀保持不变，因为您的实体以它命名。",
                 "data": {
                     "host": "Modbus 网关地址",
                     "port": "Modbus 网关端口",
                     "d3net_slave": "Modbus 从站 ID",
                     "modbus_protocol": "Modbus 协议"
+                }
+            },
+            "reconfigure_serial": {
+                "title": "更新 DIII-Net 适配器的串口连接信息",
+                "description": "速率、校验位和停止位必须与适配器上的开关一致。实体前缀保持不变，因为您的实体以它命名。",
+                "data": {
+                    "device": "串口",
+                    "d3net_slave": "Modbus 从站 ID",
+                    "baudrate": "速率",
+                    "framing": "校验位和停止位"
                 }
             }
         }
@@ -45,9 +80,100 @@
             }
         }
     },
+    "selector": {
+        "framing": {
+            "options": {
+                "even_1": "偶校验，1 个停止位",
+                "odd_1": "奇校验，1 个停止位",
+                "none_2": "无校验，2 个停止位",
+                "none_1": "无校验，1 个停止位"
+            }
+        }
+    },
     "entity": {
+        "binary_sensor": {
+            "filter_warning": {
+                "name": "滤网警告"
+            },
+            "hot_water_requested": {
+                "name": "热水请求"
+            },
+            "forced_off": {
+                "name": "强制关闭"
+            },
+            "demand": {
+                "name": "需求"
+            },
+            "defrost_or_hot_start": {
+                "name": "除霜或热启动"
+            },
+            "fan_running": {
+                "name": "风扇运行"
+            },
+            "heater": {
+                "name": "加热器"
+            },
+            "problem": {
+                "name": "问题"
+            },
+            "communication": {
+                "name": "通信"
+            },
+            "adapter_ready": {
+                "name": "适配器就绪"
+            },
+            "other_controller": {
+                "name": "存在其他控制器"
+            }
+        },
+        "button": {
+            "filter_reset": {
+                "name": "重置滤网"
+            }
+        },
+        "number": {
+            "setpoint": {
+                "name": "设定温度"
+            },
+            "heating_water_setpoint": {
+                "name": "制热水温设定"
+            },
+            "cooling_water_setpoint": {
+                "name": "制冷水温设定"
+            },
+            "hot_water_setpoint": {
+                "name": "热水温度设定"
+            }
+        },
+        "select": {
+            "mode": {
+                "name": "模式"
+            },
+            "fan_speed": {
+                "name": "风速"
+            },
+            "fan_direction": {
+                "name": "风向"
+            },
+            "ventilation_mode": {
+                "name": "换气模式"
+            },
+            "ventilation_rate": {
+                "name": "换气量"
+            }
+        },
         "sensor": {
+            "temperature": {
+                "name": "温度"
+            },
+            "state": {
+                "name": "状态"
+            },
+            "error_code": {
+                "name": "错误代码"
+            },
             "error_description": {
+                "name": "错误说明",
                 "state": {
                     "none": "无故障",
                     "a0": "外部保护装置动作",
@@ -222,11 +348,26 @@
                 }
             },
             "cool_heat_master": {
+                "name": "制冷/制热主机",
                 "state": {
                     "undecided": "未确定",
                     "slave": "从机",
                     "master": "主机"
                 }
+            },
+            "units_calling": {
+                "name": "有需求的机组"
+            }
+        },
+        "switch": {
+            "power": {
+                "name": "电源"
+            },
+            "hot_water_reheat": {
+                "name": "热水再加热"
+            },
+            "low_noise": {
+                "name": "低噪音"
             }
         }
     }

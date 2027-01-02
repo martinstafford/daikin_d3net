@@ -27,7 +27,7 @@ class D3netFanSpeedCapability(Enum):
 
 
 class D3netFanDirectionCapability(Enum):
-    """Unit Fan Speed Capability."""
+    """Unit Fan Direction Capability."""
 
     Fixed = 1
     Step2 = 2
@@ -83,7 +83,7 @@ class D3netVentilationRate(Enum):
 
 
 class D3netRegisterType(Enum):
-    """Type of Modbus resgister."""
+    """Type of Modbus register."""
 
     Input = "input"
     Holding = "holding"
