@@ -33,8 +33,9 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[SensorEntity] = [D3netSensorUnitsCalling(coordinator)]
     for unit in coordinator.gateway.units:
-        if not unit.is_ventilation:
+        if unit.has_room_temperature:
             entities.append(D3netSensorTemperature(coordinator, unit))
+        if not unit.is_ventilation:
             entities.append(D3netSensorCoolHeatMaster(coordinator, unit))
         entities.append(D3netSensorState(coordinator, unit))
         entities.append(D3netSensorErrorCode(coordinator, unit))

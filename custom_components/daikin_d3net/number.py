@@ -72,7 +72,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[D3netNumber] = []
     for unit in coordinator.gateway.units:
-        if not unit.is_ventilation:
+        if unit.has_room_temperature:
             entities.append(D3netNumber(coordinator, unit, SETPOINT))
         entities.extend(
             D3netNumberExtra(coordinator, unit, description)

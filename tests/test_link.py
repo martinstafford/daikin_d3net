@@ -36,6 +36,8 @@ class Server:
         self.open = 0
         self.most_open = 0
         self.writes = []
+        # Input registers, in place of the setpoints
+        self.input: dict[int, int] | None = None
         # Each applies to the next request only
         self.wrong_response = False
         self.hang_up_after = False
@@ -62,6 +64,8 @@ class Server:
             return request[:5]
         unit = (address - 2000) // 6
         registers = [1, 2, adapter * 100 + unit, 0, 232, 0][:count]
+        if self.input is not None:
+            registers = [self.input.get(address + i, 0) for i in range(count)]
         return struct.pack(f">BB{count}H", function, count * 2, *registers)
 
     async def handle(self, reader, writer):
@@ -91,7 +95,7 @@ class Server:
 
 
 @asynccontextmanager
-async def _connected(rtu: bool):
+async def connected(rtu: bool):
     """Return a gateway and a connection to it."""
     server = Server(rtu)
     listener = await asyncio.start_server(server.handle, "127.0.0.1", 0)
@@ -121,7 +125,7 @@ both = pytest.mark.parametrize("rtu", [False, True], ids=["tcp", "rtu"])
 @both
 def test_reads_and_writes_on_one_connection(rtu):
     async def run():
-        async with _connected(rtu) as (server, connection):
+        async with connected(rtu) as (server, connection):
             gateway = D3netGateway(connection.for_unit(1))
             for unit in range(3):
                 status = await gateway.async_read(UnitStatus, unit)
@@ -139,7 +143,7 @@ def test_wrong_response_is_read_again():
     """The DTA116A51 answers a few reads a day as if they were of coils."""
 
     async def run():
-        async with _connected(rtu=False) as (server, connection):
+        async with connected(rtu=False) as (server, connection):
             gateway = D3netGateway(connection.for_unit(1))
             for _ in range(2):
                 server.wrong_response = True
@@ -152,7 +156,7 @@ def test_wrong_response_is_read_again():
 @both
 def test_gateway_that_hangs_up_is_connected_to_again(rtu):
     async def run():
-        async with _connected(rtu) as (server, connection):
+        async with connected(rtu) as (server, connection):
             gateway = D3netGateway(connection.for_unit(1))
             for _ in range(2):
                 server.hang_up_after = True
@@ -168,7 +172,7 @@ def test_late_response_is_not_taken_for_the_next_one(rtu):
     """A poll that times out leaves a request unanswered."""
 
     async def run():
-        async with _connected(rtu) as (server, connection):
+        async with connected(rtu) as (server, connection):
             gateway = D3netGateway(connection.for_unit(1))
             await gateway.async_read(UnitStatus)
             server.delay = 0.1
@@ -184,7 +188,7 @@ def test_late_response_is_not_taken_for_the_next_one(rtu):
 @both
 def test_adapters_take_turns(rtu):
     async def run():
-        async with _connected(rtu) as (server, connection):
+        async with connected(rtu) as (server, connection):
             gateways = [D3netGateway(connection.for_unit(i)) for i in (1, 2)]
             found = await asyncio.gather(
                 *(g.async_read(UnitStatus, unit) for unit in range(4) for g in gateways)

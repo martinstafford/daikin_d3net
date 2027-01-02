@@ -68,7 +68,8 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
             await command
         except ModbusError as ex:
             raise self._error(ex) from ex
-        self.async_write_ha_state()
+        # Other entities show the same state, such as Climate and Power
+        self.coordinator.async_update_listeners()
 
     async def _async_set(self, **changes: Any) -> None:
         """Change properties of the unit together."""

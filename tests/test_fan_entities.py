@@ -28,6 +28,7 @@ from custom_components.daikin_d3net.d3net.gateway import (  # noqa: E402
 from custom_components.daikin_d3net.select import D3netSelectFanSpeed  # noqa: E402
 
 COORDINATOR = SimpleNamespace(
+    async_update_listeners=lambda: None,
     device_name=lambda unit: "Daikin 1-00", device_info=lambda unit: None
 )
 # A 5 speed unit, cooling. Its status has never had bit 5 (UnitStatus.fan) set.

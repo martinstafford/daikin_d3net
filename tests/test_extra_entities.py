@@ -118,3 +118,23 @@ def test_commands(tmp_path, units):
     assert units.holding[2000 + 2 * 3] == 2 << 12 | 1
     assert _of(found, "1-02")["Ventilation Mode"] == "Bypass"
     assert _of(found, "1-02")["Ventilation Rate"] == "Low"
+
+
+def test_applied_unit_has_no_room_temperature(tmp_path, units):
+    """It has neither a temperature, a setpoint nor limits for one."""
+    units.set_input(1000 + 4 * 3, [0b110, 0, 0])
+    units.set_input(2000 + 4 * 6, [1, 0x0202, 0, 0, 0, 0])
+
+    async def step(hass, entry):
+        return states(hass, entry)
+
+    found = _run(tmp_path, step)
+    applied = _of(found, "1-04")
+    assert {"Temperature", "Setpoint"}.isdisjoint(applied)
+    assert {"Mode", "Power", "Heating Water Setpoint"} < applied.keys()
+    climate = found["Daikin 1-04"]
+    assert climate.state == "cool"
+    assert climate.attributes.get("current_temperature") is None
+    assert "temperature" not in climate.attributes
+    # Unlike a hydrobox
+    assert {"Temperature", "Setpoint"} < _of(found, "1-01").keys()

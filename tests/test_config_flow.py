@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import json
 import pathlib
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -141,13 +142,13 @@ def registered(hass, entry):
     )
 
 
-def test_setup_rejects_a_configured_host(tmp_path, clients):
+def test_setup_rejects_a_configured_adapter(tmp_path, clients):
     async def run():
         async with home_assistant(tmp_path) as hass:
             entry = await add_entry(hass, "Daikin", OLD)
             result = await submit_setup(hass, "Other", OLD)
             assert result["type"] is FlowResultType.FORM
-            assert result["errors"] == {CONF_HOST: "already_configured"}
+            assert result["errors"] == {"base": "already_configured"}
             assert hass.config_entries.async_entries(DOMAIN) == [entry]
 
     asyncio.run(run())
@@ -166,7 +167,6 @@ def test_setup_adds_nothing_until_the_gateway_answers(tmp_path, clients, fake_cl
             fake_client.wrong_reads = 0
             result = await submit(hass, form, {CONF_NAME: "Daikin", **OLD})
             assert result["type"] is FlowResultType.CREATE_ENTRY
-            assert result["result"].unique_id == OLD[CONF_HOST]
             assert result["result"].state is ConfigEntryState.LOADED
 
     asyncio.run(run())
@@ -198,7 +198,6 @@ def test_changes_the_settings_and_keeps_the_entities(tmp_path, clients):
             assert result["type"] is FlowResultType.ABORT
             assert result["reason"] == "reconfigure_successful"
             assert entry.data == {CONF_NAME: "Daikin", **NEW}
-            assert entry.unique_id == NEW[CONF_HOST]
             assert entry.title == "Daikin"
             assert entry.state is ConfigEntryState.LOADED
             assert registered(hass, entry) == before
@@ -218,19 +217,18 @@ def test_can_keep_the_host(tmp_path, clients):
             result = await submit(hass, form, {**OLD, CONF_SLAVE: 3})
             assert result["reason"] == "reconfigure_successful"
             assert entry.data == {CONF_NAME: "Daikin", **OLD, CONF_SLAVE: 3}
-            assert entry.unique_id == OLD[CONF_HOST]
 
     asyncio.run(run())
 
 
-def test_rejects_the_host_of_another_entry(tmp_path, clients):
+def test_rejects_the_adapter_of_another_entry(tmp_path, clients):
     async def run():
         async with home_assistant(tmp_path) as hass:
             entry = await add_entry(hass, "Daikin", OLD)
             await add_entry(hass, "Other", NEW)
             result = await submit(hass, await open_form(hass, entry), NEW)
             assert result["type"] is FlowResultType.FORM
-            assert result["errors"] == {CONF_HOST: "already_configured"}
+            assert result["errors"] == {"base": "already_configured"}
             assert entry.data == {CONF_NAME: "Daikin", **OLD}
 
     asyncio.run(run())
@@ -246,7 +244,6 @@ def test_saves_nothing_until_the_gateway_answers(tmp_path, clients, fake_client)
             assert form["type"] is FlowResultType.FORM
             assert form["errors"] == {"base": "cannot_connect"}
             assert entry.data == {CONF_NAME: "Daikin", **OLD}
-            assert entry.unique_id == OLD[CONF_HOST]
 
             fake_client.wrong_reads = 0
             result = await submit(hass, form, NEW)
@@ -454,5 +451,135 @@ def test_skipped_unit_is_added_when_it_returns(tmp_path, clients, fake_client):
             units = entry.runtime_data.gateway.units
             assert [u.unit_id for u in units] == ["1-00", "1-01"]
             assert "Daikin 1-01 Communication" in states(hass, entry)
+
+    asyncio.run(run())
+
+
+def test_setup_rejects_a_name_in_use(tmp_path, clients):
+    """The unique ids of the second entry's entities would be taken."""
+
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            await add_entry(hass, "Daikin", OLD)
+            result = await submit_setup(hass, "Daikin", NEW)
+            assert result["errors"] == {CONF_NAME: "name_exists"}
+
+    asyncio.run(run())
+
+
+def test_reconfigure_an_entry_with_the_host_as_its_unique_id(tmp_path, clients):
+    """Entries had one before adapters could share a gateway."""
+
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", OLD)
+            hass.config_entries.async_update_entry(entry, unique_id=OLD[CONF_HOST])
+            result = await submit(hass, await open_form(hass, entry), NEW)
+            assert result["reason"] == "reconfigure_successful"
+            assert entry.unique_id is None
+            # Its old host is free for another entry
+            await add_entry(hass, "Other", OLD)
+            assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+    asyncio.run(run())
+
+
+def test_adapters_behind_one_gateway_take_turns(
+    tmp_path, clients, shared_gateway, monkeypatch
+):
+    monkeypatch.setattr(connection, "ModbusConnection", shared_gateway.connect)
+    other = {**OLD, CONF_SLAVE: 2}
+
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            first = await add_entry(hass, "Daikin", OLD)
+            # Poll the first while the second is tested and set up
+            polls = asyncio.create_task(_poll(first, 5))
+            second = await add_entry(hass, "Other", other)
+            await polls
+            await asyncio.gather(_poll(first, 3), _poll(second, 3))
+            for entry in (first, second):
+                assert entry.state is ConfigEntryState.LOADED
+                assert entry.runtime_data.last_update_success
+
+            # The first had one for its test and one for its entry. The second
+            # shares that one for both.
+            assert len(shared_gateway.connections) == 2
+
+            # The other keeps working without it
+            await hass.config_entries.async_unload(first.entry_id)
+            await _poll(second, 1)
+            assert second.runtime_data.last_update_success
+            await hass.config_entries.async_unload(second.entry_id)
+            assert not shared_gateway.connections[-1].connected
+
+    async def _poll(entry, times):
+        for _ in range(times):
+            await entry.runtime_data.async_refresh()
+
+    asyncio.run(run())
+    assert shared_gateway.overlaps == []
+
+
+def test_another_port_of_a_gateway_is_tested_without_overlap(
+    tmp_path, clients, shared_gateway, monkeypatch
+):
+    """It is a connection of its own, unlike another adapter on the same port."""
+    monkeypatch.setattr(connection, "ModbusConnection", shared_gateway.connect)
+
+    async def run():
+        async with home_assistant(tmp_path) as hass:
+            entry = await add_entry(hass, "Daikin", OLD)
+            result = await asyncio.gather(
+                config_flow.D3netConfigFlow._async_validate(
+                    SimpleNamespace(hass=hass),
+                    {**OLD, CONF_NAME: "Other", CONF_PORT: 503},
+                ),
+                *(entry.runtime_data.async_refresh() for _ in range(3)),
+            )
+            assert result[0] == {}
+            assert entry.runtime_data.last_update_success
+
+    asyncio.run(run())
+    assert len(shared_gateway.connections) == 3
+    assert shared_gateway.overlaps == []
+
+
+@pytest.mark.parametrize("protocol", [PROTOCOL_TCP, PROTOCOL_RTU_OVER_TCP])
+def test_setup_and_command_over_a_real_connection(tmp_path, fake_client, protocol):
+    """With Home Assistant's own connection, to a gateway on this computer."""
+    from test_link import connected
+
+    fake_client.set_input(0, [1, 1])
+    fake_client.set_input(1000, [0xD517, 0x1220, 0x0E1C])
+    fake_client.set_input(2000, [0, 0x0202, 240, 0, 232, 0])
+
+    async def run():
+        async with (
+            connected(protocol == PROTOCOL_RTU_OVER_TCP) as (server, unused),
+            home_assistant(tmp_path) as hass,
+        ):
+            server.input = fake_client.input
+            host, port = unused._target.removeprefix("socket://").split(":")
+            settings = {**OLD, CONF_HOST: host, CONF_PORT: int(port)}
+            entry = await add_entry(
+                hass, "Daikin", {**settings, CONF_PROTOCOL: protocol}
+            )
+            found = states(hass, entry)
+            assert found["Daikin 1-00 Temperature"].state == "23.2"
+            assert found["Daikin 1-00"].state == "off"
+            server.writes.clear()
+            await hass.services.async_call(
+                "switch",
+                "turn_on",
+                {"entity_id": found["Daikin 1-00 Power"].entity_id},
+                blocking=True,
+            )
+            assert [(a, values[0] & 1) for a, values in server.writes] == [(2000, 1)]
+            assert states(hass, entry)["Daikin 1-00"].state == "cool"
+            assert server.most_open == 1
+            await hass.config_entries.async_unload(entry.entry_id)
+            await asyncio.sleep(0.05)
+            assert server.open == 0
 
     asyncio.run(run())

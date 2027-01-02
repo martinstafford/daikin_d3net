@@ -59,7 +59,8 @@ OPERATION_MODE_ICONS = {
 MODE_DAIKIN_HA = {
     D3netOperationMode.COOL: HVACMode.COOL,
     D3netOperationMode.HEAT: HVACMode.HEAT,
-    D3netOperationMode.AUTO: HVACMode.AUTO,
+    # It keeps to the setpoint. HVACMode.AUTO is for when that can't be set.
+    D3netOperationMode.AUTO: HVACMode.HEAT_COOL,
     D3netOperationMode.DRY: HVACMode.DRY,
     D3netOperationMode.FAN: HVACMode.FAN_ONLY,
 }

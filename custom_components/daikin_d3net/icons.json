@@ -41,7 +41,7 @@
                     "off": "mdi:power-standby",
                     "cool": "mdi:snowflake",
                     "heat": "mdi:fire",
-                    "auto": "mdi:thermostat-auto",
+                    "heat_cool": "mdi:thermostat-auto",
                     "dry": "mdi:water-percent",
                     "fan_only": "mdi:fan"
                 }

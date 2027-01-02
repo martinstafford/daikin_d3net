@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from .coordinator import D3netConfigEntry
 from .d3net.gateway import D3netUnit
 
-# The unique id of an entry is its host
+# The unique id of an older entry is its host
 TO_REDACT = {CONF_HOST, "unique_id"}
 
 

@@ -288,6 +288,18 @@ class UnitCapability(InputBase):
         )
 
     @property
+    def room_temperature_capable(self) -> bool:
+        """Whether the unit has a room temperature and setpoint.
+
+        Applied units don't (4P642495-1A p27 and p28). There is no capability
+        for it, so this relies on them not having any setpoint limits either.
+        """
+        return not self.may_have_extras or (
+            self.cool_setpoint_lowerlimit < self.cool_setpoint_upperlimit
+            or self.heat_setpoint_lowerlimit < self.heat_setpoint_upperlimit
+        )
+
+    @property
     def cool_setpoint_upperlimit(self) -> int:
         """Upper Limit of COOL temperature setpoint."""
         return self._decode_sint(16, 8)

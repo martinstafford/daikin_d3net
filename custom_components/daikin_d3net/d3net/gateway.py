@@ -606,6 +606,11 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         return self._is_ventilation
 
     @property
+    def has_room_temperature(self) -> bool:
+        """Whether the unit has a room temperature and setpoint."""
+        return not self._is_ventilation and self._capabilities.room_temperature_capable
+
+    @property
     def has_ventilation_rate(self) -> bool:
         """Whether this is a ventilation unit with a rate that can be changed."""
         return self._has_ventilation_rate

@@ -96,6 +96,13 @@ def test_unknown_fan_speed_steps_leave_out_the_fan_speed(coordinator):  # noqa: 
     assert len(_entities("climate", coordinator)) == 2
 
 
+def test_auto_is_a_mode_with_a_setpoint(coordinator):  # noqa: F811
+    climate = _entities("climate", coordinator)[0]
+    set_status(climate._unit, mode=D3netOperationMode.AUTO)
+    assert climate.hvac_mode == "heat_cool"
+    assert "auto" not in climate.hvac_modes
+
+
 def test_only_modes_the_unit_is_capable_of_are_offered(coordinator):  # noqa: F811
     unit = coordinator.gateway.units[0]
     # Cooling and fan only

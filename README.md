@@ -13,6 +13,12 @@ Enumerates units attached to DIII-Net bus, provides Climate entities for each.
 
 Entities are named after their device. When you rename a device, such as Daikin 1-00 to Lounge, entities that are added later use the new name too.
 
+Entity names are in your Home Assistant language. The options and states of Mode, State and the fan and ventilation entities are in English.
+
+### Auto mode
+
+In a unit's auto mode the system chooses between heating and cooling to keep to the setpoint. Climate shows this as `heat_cool`, as Home Assistant's `auto` is for modes where you can't set the temperature. It was `auto` in v2.0.1 and earlier, so change any automations that use that with Climate. The Mode and State entities still call it Auto.
+
 ### Unit status
 
 As well as its controls and temperature, each unit has:
@@ -29,6 +35,8 @@ Some units have more than an ordinary indoor unit. These entities are only added
 - **Hot Water Setpoint**, **Hot Water Reheat** and **Hot Water Requested**, for stored hot water. The adapter doesn't report the limits of the setpoint, and changes one that the unit doesn't allow to the nearest it does.
 - **Low Noise**, to run more quietly.
 - **Ventilation Mode** and **Ventilation Rate**, for a VAM ventilation unit. Ventilation units don't have the entities for heating and cooling, such as Climate.
+
+Applied units don't report a room temperature or setpoint, so they don't have those entities. They are recognised by not reporting any limits for the setpoint.
 
 What a unit supports is checked when the integration starts, so reload it after changing your units. These follow Daikin's design guide, but haven't been tested with real units. Please report how they work with yours.
 
@@ -71,6 +79,12 @@ OR
 Download the [latest release](https://github.com/martinstafford/daikin_d3net/releases) and place the content in the Home Assistant `config/custom_components/daikin_d3net` folder.
 
 After rebooting Home Assistant, this integration can be configured through the integration setup UI. The connection is tested before it is saved, so the gateway needs to be online.
+
+Several adapters can share a Modbus gateway, each with its own slave ID. Add the integration once for each, with the same address and port but a different prefix. They take turns on one connection, along with any other Home Assistant integration that uses the same gateway through its Modbus integration.
+
+The connection stays open between polls. If something outside Home Assistant also uses the gateway, make sure that the gateway supports several connections.
+
+If the adapter is still starting up, the integration waits and tries again until it is ready.
 
 To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. The new settings are tested in the same way. The entity prefix can't be changed.
 

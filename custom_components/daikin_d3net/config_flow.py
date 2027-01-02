@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from contextlib import nullcontext
+from contextlib import AsyncExitStack
 import logging
 from typing import Any
 
@@ -50,6 +50,10 @@ from .d3net.encoding import SystemStatus
 from .d3net.gateway import D3netGateway
 
 _LOGGER = logging.getLogger(__name__)
+
+# The settings that tell one adapter from another. It doesn't report any serial
+# number, and an address can change, so entries have no unique id.
+ADAPTER_KEYS = (CONF_HOST, CONF_PORT, CONF_SLAVE)
 
 CONNECTION_SCHEMA = vol.Schema(
     {
@@ -127,18 +131,32 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> dict[str, str]:
         """Return the form errors for connection settings.
 
-        entry is the one being reconfigured, which may keep its own host.
+        entry is the one being reconfigured. Another entry can have the same
+        host, for another adapter behind the same modbus gateway.
         """
+        entries = self.hass.config_entries.async_entries(DOMAIN)
+        others = [other for other in entries if other is not entry]
         if any(
-            other is not entry and other.data[CONF_HOST] == user_input[CONF_HOST]
-            for other in self.hass.config_entries.async_entries(DOMAIN)
+            all(other.data.get(key) == user_input.get(key) for key in ADAPTER_KEYS)
+            for other in others
         ):
-            return {CONF_HOST: "already_configured"}
-        # Keep the entry's own polling off the gateway during the test
-        loaded = entry is not None and entry.state is ConfigEntryState.LOADED
-        async with (
-            entry.runtime_data.gateway.async_paused() if loaded else nullcontext()
+            return {"base": "already_configured"}
+        # The ids of devices and entities are built from the name
+        if CONF_NAME in user_input and any(
+            other.data[CONF_NAME] == user_input[CONF_NAME] for other in others
         ):
+            return {CONF_NAME: "name_exists"}
+        # The test makes another connection if the port or protocol is different.
+        # Some gateways mix up the responses of two, so keep the entries that
+        # could be using this one off it.
+        async with AsyncExitStack() as paused:
+            for loaded in entries:
+                if loaded.state is ConfigEntryState.LOADED and (
+                    loaded is entry or loaded.data[CONF_HOST] == user_input[CONF_HOST]
+                ):
+                    await paused.enter_async_context(
+                        loaded.runtime_data.gateway.async_paused()
+                    )
             if not await async_can_connect(self.hass, user_input):
                 return {"base": "cannot_connect"}
         return {}
@@ -151,7 +169,6 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = await self._async_validate(user_input)
             if not errors:
-                await self.async_set_unique_id(user_input[CONF_HOST])
                 return self.async_create_entry(
                     title=user_input[CONF_NAME], data=user_input
                 )
@@ -173,9 +190,9 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             errors = await self._async_validate(user_input, entry)
             if not errors:
-                # The unique id is the host, so it has to follow the host
+                # Entries used to have the host as their unique id
                 return self.async_update_reload_and_abort(
-                    entry, unique_id=user_input[CONF_HOST], data_updates=user_input
+                    entry, unique_id=None, data_updates=user_input
                 )
 
         return self.async_show_form(

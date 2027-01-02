@@ -62,10 +62,10 @@ class D3netClimate(D3netEntity, ClimateEntity):
         super().__init__(coordinator, unit, None)
 
         self._attr_supported_features: ClimateEntityFeature = (
-            ClimateEntityFeature.TURN_ON
-            | ClimateEntityFeature.TURN_OFF
-            | ClimateEntityFeature.TARGET_TEMPERATURE
+            ClimateEntityFeature.TURN_ON | ClimateEntityFeature.TURN_OFF
         )
+        if unit.has_room_temperature:
+            self._attr_supported_features |= ClimateEntityFeature.TARGET_TEMPERATURE
 
         if (
             unit.capabilities.fan_speed_capable
@@ -128,12 +128,16 @@ class D3netClimate(D3netEntity, ClimateEntity):
 
     @property
     def native_current_temperature(self) -> float | None:
-        """Current room temperature."""
+        """Current room temperature, or None for a unit without one."""
+        if not self._unit.has_room_temperature:
+            return None
         return self._unit.status.temp_current
 
     @property
     def native_target_temperature(self) -> float | None:
-        """Target room temperature."""
+        """Target room temperature, or None for a unit without one."""
+        if not self._unit.has_room_temperature:
+            return None
         return self._unit.status.temp_setpoint
 
     @property
