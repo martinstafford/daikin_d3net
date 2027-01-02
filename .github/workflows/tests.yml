@@ -20,3 +20,30 @@ jobs:
         run: pip install -r requirements_test.txt
       - name: Run tests
         run: pytest
+
+  pytest-home-assistant:
+    name: pytest (Home Assistant ${{ matrix.home-assistant }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version hacs.json allows, and the newest release
+        home-assistant: ["2026.11.0", "latest"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install Home Assistant and test dependencies
+        env:
+          VERSION: ${{ matrix.home-assistant }}
+        run: |
+          if [ "$VERSION" = latest ]; then
+            pip install -r requirements_test.txt homeassistant
+          else
+            pip install -r requirements_test.txt "homeassistant==$VERSION"
+          fi
+      - name: Run tests
+        run: pytest
