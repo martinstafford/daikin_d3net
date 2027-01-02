@@ -46,10 +46,11 @@ A device named after the entity prefix, such as Daikin System, covers the adapte
 
 - **Units Calling** and **Demand** are the number of units with demand, and whether there are any. They don't show whether the compressor is running, which the adapter doesn't report.
 - **Problem** is on when any unit has a problem or the adapter has lost contact with it. Its attributes list the units.
+- **Filter Warning** is on when any unit's filter needs cleaning.
 - **Adapter Ready** is off while the adapter is starting up.
 - **Other Controller Present** is on when there is another central controller on the DIII-Net bus.
 
-Opening **Demand** or **Problem** shows the units that are calling or have a problem.
+Opening **Demand**, **Problem** or **Filter Warning** shows the units behind it.
 
 If several outdoor units share an adapter they share this device, as the adapter doesn't say which units belong to which.
 

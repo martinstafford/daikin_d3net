@@ -53,13 +53,15 @@ DEMAND = D3netUnitDescription(
     supported=_heats_or_cools,
 )
 
+FILTER_WARNING = D3netUnitDescription(
+    key="filter_warning",
+    name="Filter Warning",
+    device_class=BinarySensorDeviceClass.PROBLEM,
+    value=lambda unit: unit.status.filter_warning,
+)
+
 UNIT_SENSORS = (
-    D3netUnitDescription(
-        key="filter_warning",
-        name="Filter Warning",
-        device_class=BinarySensorDeviceClass.PROBLEM,
-        value=lambda unit: unit.status.filter_warning,
-    ),
+    FILTER_WARNING,
     D3netUnitDescription(
         key="storage_requested",
         name="Hot Water Requested",
@@ -140,6 +142,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[BinarySensorEntity] = [
         D3netBinarySensorSystemDemand(coordinator),
+        D3netBinarySensorSystemFilter(coordinator),
         D3netBinarySensorSystemProblem(coordinator),
         *(
             D3netBinarySensorAdapter(coordinator, description)
@@ -268,6 +271,30 @@ class D3netBinarySensorSystemDemand(D3netBinarySensorSystemGroup):
     def is_on(self) -> bool:
         """Whether any unit is calling."""
         return any(unit.demand for unit in self._units)
+
+
+class D3netBinarySensorSystemFilter(D3netBinarySensorSystemGroup):
+    """Binary Sensor object for any unit with a filter that needs cleaning."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: D3netCoordinator) -> None:
+        """Initialize custom properties for this sensor."""
+        super().__init__(coordinator, "filter_warning")
+
+    @property
+    def _members(self) -> list[str]:
+        """The Filter Warning sensors of the units that have one."""
+        return [
+            self._member(unit, FILTER_WARNING)
+            for unit in self._units
+            if unit.status.filter_warning
+        ]
+
+    @property
+    def is_on(self) -> bool:
+        """Whether any unit has a warning."""
+        return any(unit.status.filter_warning for unit in self._units)
 
 
 class D3netBinarySensorSystemProblem(D3netBinarySensorSystemGroup):
