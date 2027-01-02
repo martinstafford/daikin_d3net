@@ -15,6 +15,7 @@ from homeassistant.components.climate import (
     HVACMode,
 )
 
+from .d3net.const import D3netVentilationMode
 from .d3net.encoding import (
     D3netFanDirection,
     D3netFanDirectionCapability,
@@ -103,6 +104,16 @@ MODE_DAIKIN_TEXT = {
     D3netOperationMode.DRY: "Dry",
     D3netOperationMode.FAN: "Fan",
     D3netOperationMode.HEAT: "Heat",
+}
+
+# Options of the Ventilation Mode select, and presets of Fan
+VENTILATIONMODE_DAIKIN_TEXT = {
+    D3netVentilationMode.AUTO: "Auto",
+    D3netVentilationMode.ENERGY_RECOVERY: "Energy Recovery",
+    D3netVentilationMode.BYPASS: "Bypass",
+}
+VENTILATIONMODE_TEXT_DAIKIN = {
+    value: key for key, value in VENTILATIONMODE_DAIKIN_TEXT.items()
 }
 
 ACTION_DAIKIN_HA = {

@@ -15,9 +15,10 @@ from .const import (
     FANSPEED_HA_DAIKIN,
     FANSPEEDCAPABILITY_DAIKIN_HA,
     MODE_DAIKIN_TEXT,
+    VENTILATIONMODE_TEXT_DAIKIN,
 )
 from .coordinator import D3netConfigEntry, D3netCoordinator
-from .d3net.const import D3netVentilationMode, D3netVentilationRate
+from .d3net.const import D3netVentilationRate
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
@@ -59,23 +60,18 @@ def _fan_directions(unit: D3netUnit) -> dict[str, Enum]:
     return {direction.name: direction for direction in directions}
 
 
-def _members(enum: type[Enum]) -> dict[str, Enum]:
-    """Return an option for each member, such as Energy Recovery."""
-    return {member.name.replace("_", " ").title(): member for member in enum}
-
-
 MODE = D3netSelectDescription(key="operating_mode", name="Mode", values=_modes)
 
 SELECTS = (
     D3netSelectDescription(
         key="ventilation_mode",
         name="Ventilation Mode",
-        values=lambda unit: _members(D3netVentilationMode),
+        values=lambda unit: VENTILATIONMODE_TEXT_DAIKIN,
     ),
     D3netSelectDescription(
         key="ventilation_rate",
         name="Ventilation Rate",
-        values=lambda unit: _members(D3netVentilationRate),
+        values=lambda unit: {rate.name.title(): rate for rate in D3netVentilationRate},
     ),
     D3netSelectDescription(key="fan_speed", name="Fan Speed", values=_fan_speeds),
     D3netSelectDescription(

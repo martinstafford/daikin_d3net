@@ -82,7 +82,7 @@ The system device's Demand, Problem and Filter Warning are groups (`D3netBinaryS
 | What | Made from |
 |---|---|
 | Unit's device | `<prefix> <unit id>`, such as `Daikin 1-00` |
-| Unit's entity, unique id | `<prefix> <unit id> <English name>`. Climate has no name. |
+| Unit's entity, unique id | `<prefix> <unit id> <English name>`. Climate and Fan have no name, and a unit only has one of them. |
 | Translation key and icon key | The English name as a slug (`defrost_or_hot_start`) |
 | System's device | The entry id |
 | System's entity, unique id | `<entry id>_<key>` |
