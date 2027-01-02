@@ -11,7 +11,10 @@ import pytest
 pytest.importorskip("homeassistant")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
+from modbus_connection.mock import MockModbusConnection  # noqa: E402
+
 from homeassistant import bootstrap, loader  # noqa: E402
+from homeassistant.components.modbus import connection  # noqa: E402
 from homeassistant.config_entries import (  # noqa: E402
     SOURCE_RECONFIGURE,
     SOURCE_USER,
@@ -31,7 +34,6 @@ from homeassistant.helpers import (  # noqa: E402
     entity_registry as er,
 )
 
-import custom_components.daikin_d3net as integration  # noqa: E402
 from custom_components.daikin_d3net import config_flow, diagnostics  # noqa: E402
 from custom_components.daikin_d3net.const import (  # noqa: E402
     CONF_PROTOCOL,
@@ -62,17 +64,21 @@ NEW = {
 
 @pytest.fixture
 def clients(monkeypatch, fake_client):
-    """Connect to a gateway with unit 1-00, recording how clients are built."""
+    """Connect to a gateway with unit 1-00, recording the connections made."""
     fake_client.set_input(0, [1, 1])
     fake_client.set_input(1000, [0xD517, 0x1220, 0x0E1C])
     fake_client.set_input(2000, [1, 0x0202, 240, 0, 232, 0])
     built = []
 
-    def build(**kwargs):
-        built.append(kwargs)
-        return fake_client
+    class Connection(MockModbusConnection):
+        def __init__(self, params):
+            super().__init__()
+            built.append(params)
 
-    monkeypatch.setattr(integration, "AsyncModbusTcpClient", build)
+        def for_unit(self, unit_id):
+            return fake_client
+
+    monkeypatch.setattr(connection, "ModbusConnection", Connection)
     return built
 
 
@@ -150,14 +156,14 @@ def test_setup_rejects_a_configured_host(tmp_path, clients):
 def test_setup_adds_nothing_until_the_gateway_answers(tmp_path, clients, fake_client):
     async def run():
         async with home_assistant(tmp_path) as hass:
-            # More empty reads than the gateway retries
-            fake_client.empty_reads = 100
+            # More wrong responses than the gateway retries
+            fake_client.wrong_reads = 100
             form = await submit_setup(hass, "Daikin", OLD)
             assert form["type"] is FlowResultType.FORM
             assert form["errors"] == {"base": "cannot_connect"}
             assert not hass.config_entries.async_entries(DOMAIN)
 
-            fake_client.empty_reads = 0
+            fake_client.wrong_reads = 0
             result = await submit(hass, form, {CONF_NAME: "Daikin", **OLD})
             assert result["type"] is FlowResultType.CREATE_ENTRY
             assert result["result"].unique_id == OLD[CONF_HOST]
@@ -199,8 +205,9 @@ def test_changes_the_settings_and_keeps_the_entities(tmp_path, clients):
 
     asyncio.run(run())
     # Once for the connection test and once for the reloaded entry
-    assert [(c["host"], c["port"]) for c in clients] == [("192.0.2.2", 8899)] * 2
-    assert all("framer" in client for client in clients)
+    assert [(c.device, c.framer) for c in clients] == [
+        ("socket://192.0.2.2:8899", "rtu")
+    ] * 2
 
 
 def test_can_keep_the_host(tmp_path, clients):
@@ -233,15 +240,15 @@ def test_saves_nothing_until_the_gateway_answers(tmp_path, clients, fake_client)
     async def run():
         async with home_assistant(tmp_path) as hass:
             entry = await add_entry(hass, "Daikin", OLD)
-            # More empty reads than the gateway retries
-            fake_client.empty_reads = 100
+            # More wrong responses than the gateway retries
+            fake_client.wrong_reads = 100
             form = await submit(hass, await open_form(hass, entry), NEW)
             assert form["type"] is FlowResultType.FORM
             assert form["errors"] == {"base": "cannot_connect"}
             assert entry.data == {CONF_NAME: "Daikin", **OLD}
             assert entry.unique_id == OLD[CONF_HOST]
 
-            fake_client.empty_reads = 0
+            fake_client.wrong_reads = 0
             result = await submit(hass, form, NEW)
             assert result["reason"] == "reconfigure_successful"
             assert entry.data == {CONF_NAME: "Daikin", **NEW}
@@ -252,13 +259,13 @@ def test_saves_nothing_until_the_gateway_answers(tmp_path, clients, fake_client)
 def test_reconfigure_during_a_poll_does_not_overlap(
     tmp_path, clients, shared_gateway, monkeypatch
 ):
-    monkeypatch.setattr(integration, "AsyncModbusTcpClient", shared_gateway.connect)
+    monkeypatch.setattr(connection, "ModbusConnection", shared_gateway.connect)
 
     async def run():
         async with home_assistant(tmp_path) as hass:
             entry = await add_entry(hass, "Daikin", OLD)
             form = await open_form(hass, entry)
-            built = len(shared_gateway.clients)
+            built = len(shared_gateway.connections)
 
             shared_gateway.hold = UnitStatus.ADDRESS
             poll = asyncio.create_task(entry.runtime_data.async_refresh())
@@ -266,7 +273,7 @@ def test_reconfigure_during_a_poll_does_not_overlap(
             submitting = asyncio.create_task(submit(hass, form, NEW))
             await asyncio.sleep(0.05)
             # The connection test is waiting for the read
-            assert len(shared_gateway.clients) == built
+            assert len(shared_gateway.connections) == built
 
             shared_gateway.release.set()
             result = await submitting
@@ -281,7 +288,7 @@ def test_reconfigure_during_a_poll_does_not_overlap(
 def test_reload_during_a_poll_does_not_overlap(
     tmp_path, clients, shared_gateway, monkeypatch, caplog
 ):
-    monkeypatch.setattr(integration, "AsyncModbusTcpClient", shared_gateway.connect)
+    monkeypatch.setattr(connection, "ModbusConnection", shared_gateway.connect)
 
     async def run():
         async with home_assistant(tmp_path) as hass:
@@ -306,7 +313,7 @@ def test_reload_during_a_poll_does_not_overlap(
 
 
 def test_connection_test_gives_up(tmp_path, clients, shared_gateway, monkeypatch):
-    monkeypatch.setattr(integration, "AsyncModbusTcpClient", shared_gateway.connect)
+    monkeypatch.setattr(connection, "ModbusConnection", shared_gateway.connect)
     monkeypatch.setattr(config_flow, "CONNECTION_TEST_TIMEOUT", 0.05)
 
     async def run():
@@ -316,7 +323,7 @@ def test_connection_test_gives_up(tmp_path, clients, shared_gateway, monkeypatch
             assert form["errors"] == {"base": "cannot_connect"}
 
     asyncio.run(run())
-    assert not any(client.connected for client in shared_gateway.clients)
+    assert not any(client.connected for client in shared_gateway.connections)
 
 
 def test_options_change_the_polling_interval(tmp_path, clients):

@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.climate import HVACMode
 from homeassistant.components.switch import (
     SwitchDeviceClass,
     SwitchEntity,
@@ -14,13 +13,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .__init__ import D3netCoordinator
-from .const import (
-    MODE_DAIKIN_HA,
-    MODE_HA_DAIKIN,
-    MODE_HA_TEXT,
-    MODE_TEXT_HA,
-    OPERATION_MODE_ICONS,
-)
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity
 
@@ -69,13 +61,11 @@ class D3netSwitchPower(D3netEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs):
         """Turn the entity on."""
-        async with self._async_write() as unit:
-            unit.status.power = True
+        await self._async_set(power=True)
 
     async def async_turn_off(self, **kwargs):
         """Turn the entity off."""
-        async with self._async_write() as unit:
-            unit.status.power = False
+        await self._async_set(power=False)
 
 
 class D3netSwitchExtra(D3netEntity, SwitchEntity):
@@ -99,8 +89,8 @@ class D3netSwitchExtra(D3netEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the function on."""
-        await self._async_set_extra(self.entity_description.key, True)
+        await self._async_set_extra(**{self.entity_description.key: True})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the function off."""
-        await self._async_set_extra(self.entity_description.key, False)
+        await self._async_set_extra(**{self.entity_description.key: False})

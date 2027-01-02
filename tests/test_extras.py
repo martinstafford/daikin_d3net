@@ -1,8 +1,8 @@
 """Registers that only ventilation, water heating and other specialised units use."""
 
 import asyncio
-from types import SimpleNamespace
 
+from modbus_connection import IllegalDataAddressError, ModbusConnectionError, ModbusError
 import pytest
 
 from d3net import gateway as gateway_module
@@ -47,7 +47,7 @@ def set_units(fake_client):
 def gateway(fake_client, monkeypatch):
     monkeypatch.setattr(gateway_module, "WRITE_INTERVAL", 0)
     set_units(fake_client)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     return gateway
 
@@ -78,7 +78,7 @@ def test_only_supported_properties_are_found(gateway):
 def test_ordinary_units_need_no_extra_reads(fake_client):
     set_units(fake_client)
     fake_client.set_input(0, [1, 1 << ORDINARY])
-    asyncio.run(D3netGateway(lambda: fake_client, 1).async_setup())
+    asyncio.run(D3netGateway(fake_client).async_setup())
     # The system, and the unit's capabilities and status
     assert fake_client.reads == 3
 
@@ -145,7 +145,7 @@ def test_command_changes_one_field_and_holds_off_polls(gateway, fake_client):
     async def run():
         await gateway.async_update()
         fake_client.writes.clear()
-        await extras.async_set("low_noise", True)
+        await extras.async_set(low_noise=True)
         # The unit hasn't reported it yet
         await gateway.async_update()
 
@@ -160,7 +160,7 @@ def test_command_before_the_first_poll_is_a_change(gateway, fake_client):
     # Holding already has the wanted value, but the unit was changed since
     fake_client.set_holding(2400 + VENTILATION * 4, [0, 0, 0, 3 << 6])
     extras = gateway.units[VENTILATION].extras
-    asyncio.run(extras.async_set("ventilation_mode", D3netVentilationMode.BYPASS))
+    asyncio.run(extras.async_set(ventilation_mode=D3netVentilationMode.BYPASS))
     assert [values[3] >> 6 for _, _, values in fake_client.writes] == [2, 3]
 
 
@@ -168,15 +168,15 @@ def test_failed_command_keeps_the_state(gateway, fake_client):
     extras = gateway.units[HYDROBOX].extras
     asyncio.run(gateway.async_update())
     fake_client.fail_writes = True
-    with pytest.raises(ConnectionError):
-        asyncio.run(extras.async_set("low_noise", True))
+    with pytest.raises(ModbusError):
+        asyncio.run(extras.async_set(low_noise=True))
     assert not extras.status.low_noise
     assert extras.holding is None
 
 
 def test_unsupported_property_is_not_written(gateway, fake_client):
     with pytest.raises(ValueError):
-        asyncio.run(gateway.units[HEATER].extras.async_set("reheat", True))
+        asyncio.run(gateway.units[HEATER].extras.async_set(reheat=True))
     assert fake_client.writes == []
 
 
@@ -188,18 +188,18 @@ def test_adapter_without_the_registers_still_works(fake_client, monkeypatch, fai
     read = fake_client.read_input_registers
     tried = []
 
-    async def limited(address, count, device_id):
+    async def limited(address, count):
         if not (1400 <= address < 1656 or 2800 <= address < 3056):
-            return await read(address, count, device_id)
+            return await read(address, count)
         tried.append(address)
         if failure == "silent":
             await asyncio.sleep(60)
         if failure == "error":
-            raise OSError("simulated read failure")
-        return SimpleNamespace(isError=lambda: True, exception_code=2)
+            raise ModbusConnectionError("simulated read failure")
+        raise IllegalDataAddressError
 
     monkeypatch.setattr(fake_client, "read_input_registers", limited)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     asyncio.run(gateway.async_update())
     assert _properties(gateway) == [None] * 5

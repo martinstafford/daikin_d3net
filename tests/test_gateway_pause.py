@@ -8,7 +8,8 @@ from d3net.gateway import D3netGateway
 
 def test_paused_waits_for_the_read_then_holds_off_the_next(shared_gateway):
     async def run():
-        gateway = D3netGateway(shared_gateway.connect, 1)
+        connection = shared_gateway.connect()
+        gateway = D3netGateway(connection.for_unit(1))
         shared_gateway.hold = SystemStatus.ADDRESS
         reading = asyncio.create_task(gateway.async_read(SystemStatus))
         await shared_gateway.held.wait()
@@ -28,16 +29,16 @@ def test_paused_waits_for_the_read_then_holds_off_the_next(shared_gateway):
         shared_gateway.release.set()
         await reading
         await paused.wait()
-        assert not gateway.connected
+        assert not connection.connected
 
         waiting = asyncio.create_task(gateway.async_read(SystemStatus))
         await asyncio.sleep(0.05)
         assert not waiting.done()
-        assert not gateway.connected
+        assert not connection.connected
 
         resume.set()
         await pausing
         await waiting
-        assert gateway.connected
+        assert connection.connected
 
     asyncio.run(run())

@@ -1,8 +1,9 @@
 """Daikin DIII-Net Modbus data structures."""
 
-from enum import Enum
 import logging
 import time
+from enum import Enum
+from typing import Self
 
 from .const import (
     D3netCoolHeatMaster,
@@ -20,7 +21,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class InputBase:
-    """Base class of data structues."""
+    """Base class of data structures."""
 
     ADDRESS = None
     COUNT = None
@@ -35,8 +36,8 @@ class InputBase:
             raise ValueError("Modbus address not set")
         if self.COUNT != len(registers):
             raise ValueError(
-                "Register array length (%s) difference from object expection (%s)"
-                % (len(registers), self.COUNT)
+                f"Register array length ({len(registers)}) differs from "
+                f"object expectation ({self.COUNT})"
             )
 
         self._registers = registers
@@ -117,16 +118,18 @@ class InputBase:
         """Encode a two's complement signed int into a position in a register."""
         self._encode_uint(start, length, value & ((1 << length) - 1))
 
+    def copy(self) -> Self:
+        """Return a separate object with the same registers."""
+        return type(self)(list(self._registers))
+
     def readWithin(self, seconds: float):
-        """Whether the registers have been loaded from modbus withing X seconds."""
+        """Whether the registers have been loaded from modbus within X seconds."""
         return time.perf_counter() - self._timeRead < seconds
 
     def __str__(self):
         """Return class name and register contents."""
-        registers = ""
-        for register in self._registers:
-            registers += "{0:016b} ".format(register)
-        return type(self).__name__ + " [ " + str(registers) + "]"
+        registers = "".join(f"{register:016b} " for register in self._registers)
+        return f"{type(self).__name__} [ {registers}]"
 
 
 class HoldingBase(InputBase):
@@ -155,12 +158,6 @@ class HoldingBase(InputBase):
         """Copy properties in from another object."""
         for prop in properties:
             setattr(self, prop, getattr(source, prop))
-
-    def differs(self, source, properties: list[str]) -> bool:
-        """Whether sync() from source would change any register, without changing this object."""
-        probe = type(self)(list(self._registers))
-        probe.sync(source, properties)
-        return probe.dirty
 
     def writeWithin(self, seconds: float):
         """Was a command written to modbus within the last X seconds."""
@@ -243,6 +240,18 @@ class UnitCapability(InputBase):
     def dry_mode_capable(self) -> bool:
         """Is the unit capable of DRY mode."""
         return self._decode_bit(4)
+
+    @property
+    def modes(self) -> set[D3netOperationMode]:
+        """Operating modes that the unit is capable of."""
+        capable = {
+            D3netOperationMode.FAN: self.fan_mode_capable,
+            D3netOperationMode.COOL: self.cool_mode_capable,
+            D3netOperationMode.HEAT: self.heat_mode_capable,
+            D3netOperationMode.AUTO: self.auto_mode_capable,
+            D3netOperationMode.DRY: self.dry_mode_capable,
+        }
+        return {mode for mode, is_capable in capable.items() if is_capable}
 
     @property
     def fan_direct_capable(self) -> bool:
@@ -352,11 +361,13 @@ class UnitExtraCapability(InputBase):
         return self._decode_sint(32, 8), self._decode_sint(40, 8)
 
 
-class UnitStatus(InputBase):
-    """Decode Unit Status."""
+class _UnitControl:
+    """The fields that the status and holding registers have in common."""
 
-    ADDRESS = 2000
-    COUNT = 6
+    # Values of a low ventilation rate. The adapter has a different one for each
+    # register, and reads the low value of the status as high (4P642495-1A p33).
+    VENTILATION_LOW: int
+    VENTILATION_HIGH = 7
 
     @property
     def power(self) -> bool:
@@ -367,31 +378,6 @@ class UnitStatus(InputBase):
     def power(self, state: bool):
         """Set the power state of the unit."""
         self._encode_bit(0, state)
-
-    @property
-    def forced_off(self) -> bool:
-        """Has the unit been forced off."""
-        return self._decode_bit(2)
-
-    @property
-    def normal_operation(self) -> bool:
-        """Is the unit operating normally."""
-        return self._decode_bit(3)
-
-    @property
-    def fan(self) -> bool:
-        """Fan Status."""
-        return self._decode_bit(5)
-
-    @property
-    def heat(self) -> bool:
-        """Heat Status."""
-        return self._decode_bit(6)
-
-    @property
-    def thermo(self) -> bool:
-        """Thermo Status."""
-        return self._decode_bit(7)
 
     @property
     def fan_direct(self) -> D3netFanDirection | None:
@@ -419,12 +405,17 @@ class UnitStatus(InputBase):
         value = self._decode_uint(12, 3)
         if not value:
             return None
-        return D3netVentilationRate.HIGH if value > 3 else D3netVentilationRate.LOW
+        if value > self.VENTILATION_LOW:
+            return D3netVentilationRate.HIGH
+        return D3netVentilationRate.LOW
 
     @ventilation_rate.setter
     def ventilation_rate(self, rate: D3netVentilationRate | None):
-        """Set the ventilation rate. Low is 3 here, but 2 in UnitHolding."""
-        values = {D3netVentilationRate.LOW: 3, D3netVentilationRate.HIGH: 7}
+        """Set the ventilation rate."""
+        values = {
+            D3netVentilationRate.LOW: self.VENTILATION_LOW,
+            D3netVentilationRate.HIGH: self.VENTILATION_HIGH,
+        }
         self._encode_uint(12, 3, values.get(rate, 0))
 
     @property
@@ -434,18 +425,57 @@ class UnitStatus(InputBase):
 
     @operating_mode.setter
     def operating_mode(self, mode: D3netOperationMode):
-        """Set the operating mode"""
+        """Set the operating mode."""
         self._encode_uint(16, 4, mode.value)
+
+    @property
+    def temp_setpoint(self) -> float:
+        """Temperature Set Point."""
+        return self._decode_sint(32, 16) / 10
+
+    @temp_setpoint.setter
+    def temp_setpoint(self, setpoint: float):
+        """Set the setpoint temperature, to the nearest 0.1 degrees."""
+        self._encode_sint(32, 16, round(setpoint * 10))
+
+
+class UnitStatus(_UnitControl, InputBase):
+    """Decode Unit Status."""
+
+    ADDRESS = 2000
+    COUNT = 6
+
+    VENTILATION_LOW = 3
+
+    @property
+    def forced_off(self) -> bool:
+        """Has the unit been forced off."""
+        return self._decode_bit(2)
+
+    @property
+    def normal_operation(self) -> bool:
+        """Is the unit operating normally."""
+        return self._decode_bit(3)
+
+    @property
+    def fan(self) -> bool:
+        """Fan Status."""
+        return self._decode_bit(5)
+
+    @property
+    def heat(self) -> bool:
+        """Heat Status."""
+        return self._decode_bit(6)
+
+    @property
+    def thermo(self) -> bool:
+        """Thermo Status."""
+        return self._decode_bit(7)
 
     @property
     def filter_warning(self) -> bool:
         """Filter sign status."""
         return self._decode_uint(20, 4) != 0
-
-    @filter_warning.setter
-    def filter_warning(self, state: bool):
-        """Reset the filter status."""
-        self._encode_uint(20, 4, 15 if state else 0)
 
     @property
     def operating_current(self) -> D3netOperationMode | None:
@@ -463,18 +493,8 @@ class UnitStatus(InputBase):
         return self._decode_enum(D3netCoolHeatMaster, 30, 2)
 
     @property
-    def temp_setpoint(self) -> float:
-        """Temperature Set Point."""
-        return self._decode_sint(32, 16) / 10
-
-    @temp_setpoint.setter
-    def temp_setpoint(self, setpoint: float):
-        """Set the setpoint temperature"""
-        self._encode_sint(32, 16, int(setpoint * 10))
-
-    @property
     def temp_current(self) -> float:
-        """Temperature Set Point."""
+        """Current room temperature."""
         return self._decode_sint(64, 16) / 10
 
 
@@ -528,11 +548,13 @@ class UnitError(InputBase):
         return self._decode_uint(28, 4)
 
 
-class UnitHolding(HoldingBase):
+class UnitHolding(_UnitControl, HoldingBase):
     """Decode the holding registers."""
 
     ADDRESS = 2000
     COUNT = 3
+
+    VENTILATION_LOW = 2
 
     FAN_PROPERTIES = {"fan_direct", "fan_speed"}
 
@@ -542,7 +564,11 @@ class UnitHolding(HoldingBase):
         Fan control applies to the fan speed and direction together. So if
         either is unknown both are left out and it is turned off, or the unit
         would be sent an old value of the unknown one.
+
+        Also ends a filter reset, as the filter sign would never appear again
+        if one was left on by a failure part way through it.
         """
+        self.filter_reset = False
         unknown = {
             name
             for name in ("operating_mode", *self.FAN_PROPERTIES)
@@ -551,39 +577,9 @@ class UnitHolding(HoldingBase):
         if unknown & self.FAN_PROPERTIES:
             unknown |= self.FAN_PROPERTIES
             self.fan_control = False
+        elif self.FAN_PROPERTIES.intersection(properties):
+            self.fan_control = True
         super().sync(source, [name for name in properties if name not in unknown])
-
-    @property
-    def power(self) -> bool:
-        """The power state of the unit."""
-        return self._decode_bit(0)
-
-    @power.setter
-    def power(self, state: bool):
-        """Set the power state of the unit."""
-        self._encode_bit(0, state)
-
-    @property
-    def fan_direct(self) -> D3netFanDirection | None:
-        """Fan Direction, or None for an unknown value."""
-        return self._decode_enum(D3netFanDirection, 8, 3)
-
-    @fan_direct.setter
-    def fan_direct(self, direct: D3netFanDirection):
-        """Set the fan direction."""
-        self._encode_uint(8, 3, direct.value)
-        self.fan_control = True
-
-    @property
-    def fan_speed(self) -> D3netFanSpeed | None:
-        """Fan Speed, or None for an unknown value."""
-        return self._decode_enum(D3netFanSpeed, 12, 3)
-
-    @fan_speed.setter
-    def fan_speed(self, speed: D3netFanSpeed):
-        """Set the fan speed."""
-        self._encode_uint(12, 3, speed.value)
-        self.fan_control = True
 
     @property
     def fan_control(self) -> bool:
@@ -596,41 +592,8 @@ class UnitHolding(HoldingBase):
         self._encode_uint(4, 4, 6 if enabled else 0)
 
     @property
-    def ventilation_rate(self) -> D3netVentilationRate | None:
-        """Ventilation rate, in place of the fan speed, or None without one."""
-        value = self._decode_uint(12, 3)
-        if not value:
-            return None
-        return D3netVentilationRate.HIGH if value > 2 else D3netVentilationRate.LOW
-
-    @ventilation_rate.setter
-    def ventilation_rate(self, rate: D3netVentilationRate | None):
-        """Set the ventilation rate. Low is 2 here, but 3 in UnitStatus."""
-        values = {D3netVentilationRate.LOW: 2, D3netVentilationRate.HIGH: 7}
-        self._encode_uint(12, 3, values.get(rate, 0))
-
-    @property
-    def operating_mode(self) -> D3netOperationMode | None:
-        """Operation mode setting, or None for an unknown value."""
-        return self._decode_enum(D3netOperationMode, 16, 4)
-
-    @operating_mode.setter
-    def operating_mode(self, mode: D3netOperationMode):
-        """Set the operating mode."""
-        self._encode_uint(16, 4, mode.value)
-
-    @property
-    def temp_setpoint(self) -> float:
-        """Temperature Set Point."""
-        return self._decode_sint(32, 16) / 10
-
-    @temp_setpoint.setter
-    def temp_setpoint(self, setpoint: float):
-        self._encode_sint(32, 16, int(setpoint * 10))
-
-    @property
     def filter_reset(self) -> bool:
-        """Operation mode setting."""
+        """Whether the filter sign is being reset."""
         return self._decode_uint(20, 4) != 0
 
     @filter_reset.setter

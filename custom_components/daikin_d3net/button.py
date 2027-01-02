@@ -43,5 +43,4 @@ class D3netButtonFilter(D3netEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Handle the button press."""
-        async with self._async_write() as unit:
-            unit.filter_reset()
+        await self._async_command(self._unit.async_reset_filter())

@@ -2,6 +2,7 @@
 
 import asyncio
 
+from modbus_connection import ServerDeviceFailureError
 import pytest
 
 from d3net import gateway as gateway_module
@@ -34,11 +35,11 @@ def reads(fake_client, monkeypatch):
     reads = Reads()
     read = fake_client.read_input_registers
 
-    async def record(address, count, device_id):
+    async def record(address, count):
         reads.append(address)
         if address in reads.failing:
-            raise OSError("simulated read failure")
-        return await read(address, count, device_id)
+            raise ServerDeviceFailureError(message="simulated read failure")
+        return await read(address, count)
 
     monkeypatch.setattr(fake_client, "read_input_registers", record)
     return reads
@@ -51,7 +52,7 @@ def gateway(fake_client, reads):
     for index in (0, 1):
         fake_client.set_input(2000 + index * 6, STATUS)
         fake_client.set_input(ERRORS + index * 2, [NO_ERROR, 0])
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     reads.clear()
     return gateway
@@ -147,7 +148,7 @@ def test_lost_unit_is_left_alone_until_it_is_back(
 def test_skipped_unit_returns(fake_client, reads):
     _system(fake_client, [0, 1], errors=[1])
     fake_client.set_input(2000, STATUS)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     _poll(gateway, reads)
     assert not gateway.skipped_unit_returned

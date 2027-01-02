@@ -120,3 +120,11 @@ def test_reading_past_the_registers_raises_value_error():
     holding = UnitHolding(regs(HOLDING))
     with pytest.raises(ValueError, match="outside of register buffer"):
         holding._bit(3 * 16)
+
+
+@pytest.mark.parametrize("decoder", [UnitStatus, UnitHolding])
+def test_setpoint_is_rounded(decoder):
+    registers = decoder([0] * decoder.COUNT)
+    # 71 degrees Fahrenheit
+    registers.temp_setpoint = (71 - 32) / 1.8
+    assert registers.temp_setpoint == 21.7

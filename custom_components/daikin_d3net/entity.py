@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable
 from typing import Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from modbus_connection import ModbusError
 
 from . import D3netCoordinator
 from .d3net.gateway import D3netUnit
@@ -36,7 +36,7 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
         self._attr_name = name
         self._attr_unique_id = f"{self._unit_name} {name}" if name else self._unit_name
 
-    def _error(self, ex: ConnectionError) -> HomeAssistantError:
+    def _error(self, ex: ModbusError) -> HomeAssistantError:
         """Return the error for a failed command, naming the device and entity."""
         device = self.device_entry
         name = (device and (device.name_by_user or device.name)) or self._unit_name
@@ -52,28 +52,25 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
         """
         return super().available and self._unit.communicating
 
-    @asynccontextmanager
-    async def _async_write(self) -> AsyncIterator[D3netUnit]:
-        """Prepare the unit, let the caller change it, then commit the changes.
+    async def _async_command(self, command: Awaitable[None]) -> None:
+        """Send a command to the unit, and show its result.
 
         A gateway failure is reported as a HomeAssistantError, so the service
         call fails with a message instead of a traceback.
         """
         try:
-            await self._unit.async_write_prepare()
-            yield self._unit
-            await self._unit.async_write_commit()
-        except ConnectionError as ex:
+            await command
+        except ModbusError as ex:
             raise self._error(ex) from ex
         self.async_write_ha_state()
 
-    async def _async_set_extra(self, name: str, value: Any) -> None:
-        """Change a property that only specialised units have."""
-        try:
-            await self._unit.extras.async_set(name, value)
-        except ConnectionError as ex:
-            raise self._error(ex) from ex
-        self.async_write_ha_state()
+    async def _async_set(self, **changes: Any) -> None:
+        """Change properties of the unit together."""
+        await self._async_command(self._unit.async_set(**changes))
+
+    async def _async_set_extra(self, **changes: Any) -> None:
+        """Change properties that only specialised units have."""
+        await self._async_command(self._unit.extras.async_set(**changes))
 
 
 class D3netSystemEntity(CoordinatorEntity[D3netCoordinator]):

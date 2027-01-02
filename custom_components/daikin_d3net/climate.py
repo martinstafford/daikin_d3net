@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from homeassistant.components.climate import (
     ClimateEntity,
@@ -18,9 +19,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .__init__ import D3netCoordinator
 from .const import (
+    ACTION_DAIKIN_HA,
     FANSPEED_DAIKIN_HA,
     FANSPEED_HA_DAIKIN,
     FANSPEEDCAPABILITY_DAIKIN_HA,
+    MODE_DAIKIN_HA,
+    MODE_HA_DAIKIN,
     OPERATION_MODE_ICONS,
     SWINGMODE_DAIKIN_HA,
     SWINGMODE_HA_DAIKIN,
@@ -44,36 +48,6 @@ async def async_setup_entry(
         if not unit.is_ventilation
     ]
     async_add_entities(entities)
-
-
-MODE_DAIKIN_HA = {
-    D3netOperationMode.AUTO: HVACMode.AUTO,
-    D3netOperationMode.COOL: HVACMode.COOL,
-    D3netOperationMode.DRY: HVACMode.DRY,
-    D3netOperationMode.FAN: HVACMode.FAN_ONLY,
-    D3netOperationMode.HEAT: HVACMode.HEAT,
-}
-MODE_HA_DAIKIN = {
-    HVACMode.AUTO: D3netOperationMode.AUTO,
-    HVACMode.COOL: D3netOperationMode.COOL,
-    HVACMode.DRY: D3netOperationMode.DRY,
-    HVACMode.FAN_ONLY: D3netOperationMode.FAN,
-    HVACMode.HEAT: D3netOperationMode.HEAT,
-}
-MODE_HA_TEXT = {
-    HVACMode.AUTO: "Auto",
-    HVACMode.COOL: "Cool",
-    HVACMode.DRY: "Dry",
-    HVACMode.FAN_ONLY: "Fan",
-    HVACMode.HEAT: "Heat",
-    HVACMode.OFF: "Off",
-}
-
-ACTION_DAIKIN_HA = {
-    D3netOperationMode.HEAT: HVACAction.HEATING,
-    D3netOperationMode.COOL: HVACAction.COOLING,
-    D3netOperationMode.FAN: HVACAction.FAN,
-}
 
 
 class D3netClimate(D3netEntity, ClimateEntity):
@@ -110,18 +84,14 @@ class D3netClimate(D3netEntity, ClimateEntity):
                 unit.capabilities.fan_direct_steps
             ]
 
-        self._attr_hvac_modes = []
-        self._attr_hvac_modes.append(HVACMode.OFF)
-        if unit.capabilities.cool_mode_capable:
-            self._attr_hvac_modes.append(HVACMode.COOL)
-        if unit.capabilities.heat_mode_capable:
-            self._attr_hvac_modes.append(HVACMode.HEAT)
-        if unit.capabilities.auto_mode_capable:
-            self._attr_hvac_modes.append(HVACMode.AUTO)
-        if unit.capabilities.dry_mode_capable:
-            self._attr_hvac_modes.append(HVACMode.DRY)
-        if unit.capabilities.fan_mode_capable:
-            self._attr_hvac_modes.append(HVACMode.FAN_ONLY)
+        self._attr_hvac_modes = [
+            HVACMode.OFF,
+            *(
+                hvac_mode
+                for mode, hvac_mode in MODE_DAIKIN_HA.items()
+                if mode in unit.capabilities.modes
+            ),
+        ]
 
     @property
     def icon(self) -> str:
@@ -184,45 +154,37 @@ class D3netClimate(D3netEntity, ClimateEntity):
 
     async def async_turn_on(self) -> None:
         """Turn on the unit."""
-        async with self._async_write() as unit:
-            unit.status.power = True
+        await self._async_set(power=True)
 
     async def async_turn_off(self) -> None:
         """Turn off the unit."""
-        async with self._async_write() as unit:
-            unit.status.power = False
+        await self._async_set(power=False)
 
     @staticmethod
-    def _apply_hvac_mode(unit: D3netUnit, hvac_mode: HVACMode) -> None:
-        """Set power and operating mode on the unit status for an HVAC mode."""
+    def _hvac_mode_changes(hvac_mode: HVACMode) -> dict[str, Any]:
+        """Return the properties to change for an HVAC mode."""
         if hvac_mode == HVACMode.OFF:
-            unit.status.power = False
-        else:
-            # Look the mode up first so an unknown one changes nothing
-            operating_mode = MODE_HA_DAIKIN[hvac_mode]
-            unit.status.power = True
-            unit.status.operating_mode = operating_mode
+            return {"power": False}
+        return {"power": True, "operating_mode": MODE_HA_DAIKIN[hvac_mode]}
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set the HVAC mode."""
-        async with self._async_write() as unit:
-            self._apply_hvac_mode(unit, hvac_mode)
+        await self._async_set(**self._hvac_mode_changes(hvac_mode))
 
-    async def async_set_temperature(self, **kwargs) -> None:
+    async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set new target temperature, and the HVAC mode if one is given."""
-        async with self._async_write() as unit:
-            # climate.set_temperature passes hvac_mode through for the entity to apply
-            if (hvac_mode := kwargs.get(ClimateServiceArgument.HVAC_MODE)) is not None:
-                self._apply_hvac_mode(unit, hvac_mode)
-            if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
-                unit.status.temp_setpoint = temperature
+        changes = {}
+        # climate.set_temperature passes hvac_mode through for the entity to apply
+        if (hvac_mode := kwargs.get(ClimateServiceArgument.HVAC_MODE)) is not None:
+            changes = self._hvac_mode_changes(hvac_mode)
+        if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
+            changes["temp_setpoint"] = temperature
+        await self._async_set(**changes)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set new fan mode."""
-        async with self._async_write() as unit:
-            unit.status.fan_speed = FANSPEED_HA_DAIKIN[fan_mode]
+        await self._async_set(fan_speed=FANSPEED_HA_DAIKIN[fan_mode])
 
     async def async_set_swing_mode(self, swing_mode) -> None:
         """Set new swing mode."""
-        async with self._async_write() as unit:
-            unit.status.fan_direct = SWINGMODE_HA_DAIKIN[swing_mode]
+        await self._async_set(fan_direct=SWINGMODE_HA_DAIKIN[swing_mode])

@@ -53,7 +53,7 @@ def test_cool_heat_master_of_a_real_unit():
 def test_demand_needs_the_unit_to_be_on(fake_client, register, demand):
     fake_client.set_input(0, [1, 1])
     fake_client.set_input(2000, [register, *ON[1:]])
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     assert gateway.units[0].demand is demand
 
@@ -62,7 +62,7 @@ def test_lost_units_include_the_ones_discovery_skipped(fake_client):
     fake_client.set_input(0, [1, 0b111, 0, 0, 0, 0b001])
     for index in range(3):
         fake_client.set_input(2000 + index * 6, ON)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     assert gateway.lost_units == ["1-00"]
     fake_client.set_input(5, [0b101])

@@ -35,7 +35,7 @@ def coordinator(fake_client):
         fake_client.set_input(1000 + index * 3, [0xDD1F, 0x1020, 0x1020])
         # On, cooling, 24.0 setpoint, 23.2 room
         fake_client.set_input(2000 + index * 6, [1, 0x0202, 240, 0, 232, 0])
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     asyncio.run(gateway.async_update())
     return SimpleNamespace(

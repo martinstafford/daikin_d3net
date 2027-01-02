@@ -64,8 +64,7 @@ class D3netNumberSetpoint(D3netEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
-        async with self._async_write() as unit:
-            unit.status.temp_setpoint = value
+        await self._async_set(temp_setpoint=value)
 
 
 class D3netNumberWaterSetpoint(D3netEntity, NumberEntity):
@@ -94,7 +93,7 @@ class D3netNumberWaterSetpoint(D3netEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
-        await self._async_set_extra(self._property, value)
+        await self._async_set_extra(**{self._property: value})
 
 
 class D3netNumberStorageSetpoint(D3netEntity, NumberEntity):
@@ -120,4 +119,4 @@ class D3netNumberStorageSetpoint(D3netEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         """Update the current value."""
-        await self._async_set_extra("storage_setpoint", value)
+        await self._async_set_extra(storage_setpoint=value)

@@ -38,7 +38,7 @@ COOLING = [0x0001, 0x0202, 240, 0, 232, 0]
 def make(entity_class, client, steps=5):
     capability = UnitCapability(list(CAPABILITY))
     capability._encode_uint(12, 3, steps)
-    gateway = D3netGateway(lambda: client, 1)
+    gateway = D3netGateway(client)
     unit = D3netUnit(gateway, 0, capability, UnitStatus(list(COOLING)))
     entity = entity_class(COORDINATOR, unit)
     entity.async_write_ha_state = lambda: None

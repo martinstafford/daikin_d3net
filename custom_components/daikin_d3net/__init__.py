@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Mapping
 from datetime import timedelta
-import logging
 from typing import Any
 
-from pymodbus.client import AsyncModbusTcpClient
-from pymodbus.exceptions import ModbusException
-from pymodbus.framer import FramerType as ModbusFramer
-
+from homeassistant.components.modbus import async_get_unit
 from homeassistant.config_entries import ConfigEntry, ConfigEntryNotReady
 from homeassistant.const import (
     CONF_HOST,
@@ -21,8 +18,11 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo, async_get as async_get_device_registry
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from modbus_connection import ModbusError, ModbusSerialParams, ModbusTcpParams
 
 from .const import (
     CONF_PROTOCOL,
@@ -30,10 +30,7 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     MANUFACTURER,
-    MODBUS_RETRIES,
-    MODBUS_TIMEOUT,
     MODEL,
-    PROTOCOL_RTU_OVER_TCP,
     PROTOCOL_TCP,
 )
 from .d3net.gateway import UPDATE_TIMEOUT, D3netGateway, D3netUnit
@@ -52,48 +49,36 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-def create_gateway(config: Mapping[str, Any]) -> D3netGateway:
-    """Create the gateway for a set of connection settings."""
-    host = config[CONF_HOST]
-    port = config[CONF_PORT]
-    protocol = config.get(CONF_PROTOCOL, PROTOCOL_TCP)
-
-    def client_factory() -> AsyncModbusTcpClient:
-        """Build a fresh modbus client.
-
-        The gateway calls this again whenever it has discarded a client after a
-        communications failure, so a restarted modbus gateway is picked up on
-        the next poll without reloading the config entry.
-        """
-        if protocol == PROTOCOL_RTU_OVER_TCP:
-            return AsyncModbusTcpClient(
-                host=host,
-                port=port,
-                timeout=MODBUS_TIMEOUT,
-                retries=MODBUS_RETRIES,
-                framer=ModbusFramer.RTU,
-            )
-        return AsyncModbusTcpClient(
-            host=host,
-            port=port,
-            timeout=MODBUS_TIMEOUT,
-            retries=MODBUS_RETRIES,
-        )
-
-    return D3netGateway(client_factory, config[CONF_SLAVE])
+def modbus_params(config: Mapping[str, Any]) -> ModbusTcpParams | ModbusSerialParams:
+    """Return how to connect to the modbus gateway in a set of connection settings."""
+    host, port = config[CONF_HOST], config[CONF_PORT]
+    if config.get(CONF_PROTOCOL, PROTOCOL_TCP) == PROTOCOL_TCP:
+        return ModbusTcpParams(host=host, port=port)
+    # RTU over TCP is a serial line that is reached through a socket. The speed
+    # only sets the gap between messages. This is the one Home Assistant uses for
+    # the same link, which has to match to share it with other integrations.
+    if ":" in host:
+        host = f"[{host}]"
+    return ModbusSerialParams(
+        device=f"socket://{host}:{port}", framer="rtu", baudrate=115200
+    )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Daikin Modbus from a config entry."""
     _LOGGER.info("Setup %s.%s", DOMAIN, entry.data[CONF_NAME])
 
-    gateway = create_gateway(entry.data)
     try:
+        gateway = D3netGateway(
+            async_get_unit(
+                hass, entry, modbus_params(entry.data), entry.data[CONF_SLAVE]
+            )
+        )
         await gateway.async_setup()
         entry.runtime_data = D3netCoordinator(hass, gateway, entry)
         entry.runtime_data.register_system_device()
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    except ConnectionError as ex:
+    except (ModbusError, HomeAssistantError) as ex:
         raise ConfigEntryNotReady(str(ex)) from ex
     else:
         return True
@@ -113,7 +98,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
 
     coordinator: D3netCoordinator = entry.runtime_data
-    await coordinator.async_disconnect()
+    await coordinator.async_finish_poll()
 
     return True
 
@@ -193,14 +178,14 @@ class D3netCoordinator(DataUpdateCoordinator):
         """Integration Instance name."""
         self._name = name
 
-    async def async_disconnect(self) -> None:
-        """Wait for a running poll to finish, then disconnect.
+    async def async_finish_poll(self) -> None:
+        """Wait for a running poll to finish.
 
         Unloading the entry stops later polls but not a running one, which would
-        reconnect between its reads, alongside the gateway of a reloaded entry.
+        fail when the connection closes.
         """
         async with self._poll_lock:
-            await self._gateway.async_close()
+            pass
 
     async def _async_update_data(self):
         """Update the status of all units."""
@@ -208,22 +193,16 @@ class D3netCoordinator(DataUpdateCoordinator):
             try:
                 async with asyncio.timeout(UPDATE_TIMEOUT):
                     await self._gateway.async_update()
-            except TimeoutError as ex:
-                # Cancelled mid request, so the connection state is unknown.
-                # Drop it rather than reusing it on the next poll.
-                await self._gateway.async_disconnect()
-                raise UpdateFailed(
-                    f"Timed out after {UPDATE_TIMEOUT} seconds polling the Daikin gateway"
-                ) from ex
-            except (ConnectionError, ModbusException) as ex:
+            except ModbusError as ex:
                 # A single clean warning and an automatic retry on the next poll.
                 # Entities go unavailable until a poll reconnects successfully.
                 raise UpdateFailed(
                     f"Error communicating with Daikin gateway: {ex}"
                 ) from ex
-            finally:
-                # Close connection after each update to prevent timeouts
-                await self._gateway.async_close()
+            except TimeoutError as ex:
+                raise UpdateFailed(
+                    f"Timed out after {UPDATE_TIMEOUT} seconds polling the Daikin gateway"
+                ) from ex
         if self._gateway.skipped_unit_returned:
             # Discover the units again. Unloading waits for this poll to finish.
             _LOGGER.info("A unit that was skipped at startup is back, reloading")

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 
+from modbus_connection import ModbusError
 import pytest
 
 from d3net.gateway import D3netGateway, format_unit_id
@@ -17,7 +18,7 @@ def _bits(indexes) -> list[int]:
 def _discover(fake_client, caplog, connected, errors=()):
     """Run discovery and return the unit IDs found and the warnings logged."""
     fake_client.set_input(0, [1, *_bits(connected), *_bits(errors)])
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     with caplog.at_level(logging.WARNING):
         asyncio.run(gateway.async_setup())
     return [unit.unit_id for unit in gateway.units], caplog.messages
@@ -55,3 +56,14 @@ def test_no_units_is_a_warning(fake_client, caplog):
     units, warnings = _discover(fake_client, caplog, connected=[])
     assert units == []
     assert warnings == ["Discovered no usable units on the Daikin gateway"]
+
+
+def test_waits_for_the_adapter_to_start(fake_client):
+    """Its registers aren't correct yet, so units would be missing."""
+    fake_client.set_input(0, [0, 1])
+    gateway = D3netGateway(fake_client)
+    with pytest.raises(ModbusError, match="starting up"):
+        asyncio.run(gateway.async_setup())
+    fake_client.set_input(0, [1, 0b11])
+    asyncio.run(gateway.async_setup())
+    assert [unit.unit_id for unit in gateway.units] == ["1-00", "1-01"]

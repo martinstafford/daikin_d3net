@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .__init__ import D3netCoordinator
-from .const import MODE_DAIKIN_HA, MODE_HA_TEXT, OPERATION_MODE_ICONS
+from .const import MODE_DAIKIN_TEXT, OPERATION_MODE_ICONS
 from .d3net.const import D3netCoolHeatMaster
 from .d3net.gateway import D3netUnit
 from .entity import D3netEntity, D3netSystemEntity
@@ -65,7 +65,7 @@ class D3netSensorState(D3netEntity, SensorEntity):
         super().__init__(coordinator, unit)
         self._attr_device_class = SensorDeviceClass.ENUM
         self._attr_options = (
-            [VENTILATION] if unit.is_ventilation else list(MODE_HA_TEXT.values())
+            [VENTILATION] if unit.is_ventilation else list(MODE_DAIKIN_TEXT.values())
         )
         self._attr_options.append("Off")
         self._set_name("State")
@@ -77,7 +77,7 @@ class D3netSensorState(D3netEntity, SensorEntity):
             return "Off"
         if self._unit.is_ventilation:
             return VENTILATION
-        return MODE_HA_TEXT.get(MODE_DAIKIN_HA.get(self._unit.status.operating_mode))
+        return MODE_DAIKIN_TEXT.get(self._unit.status.operating_mode)
 
     @property
     def icon(self) -> str:

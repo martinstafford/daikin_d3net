@@ -47,7 +47,7 @@ def _gaps(writes):
 
 
 def test_writes_to_the_same_unit_are_spaced(fake_client):
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     holding = _holding(False)
 
     async def run():
@@ -61,7 +61,7 @@ def test_writes_to_the_same_unit_are_spaced(fake_client):
 
 
 def test_writes_to_other_units_are_not_delayed(fake_client):
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
 
     async def run():
         await gateway.async_write(_holding(False), 0)
@@ -73,7 +73,7 @@ def test_writes_to_other_units_are_not_delayed(fake_client):
 
 
 def test_write_after_the_interval_is_not_delayed(fake_client):
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     holding = _holding(False)
 
     async def run():
@@ -88,7 +88,7 @@ def test_write_after_the_interval_is_not_delayed(fake_client):
 
 
 def test_skipped_writes_are_not_delayed(fake_client):
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     holding = _holding(False)
 
     async def run():
@@ -110,13 +110,11 @@ def test_sync_write_and_command_are_spaced(fake_client):
     """
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, regs(HOLDING_ON))
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
 
     async def turn_on():
-        await unit.async_write_prepare()
-        unit.status.power = True
-        await unit.async_write_commit()
+        await unit.async_set(power=True)
 
     asyncio.run(turn_on())
     powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
@@ -128,17 +126,15 @@ def test_command_right_after_a_poll_sync_is_spaced(fake_client):
     """A poll's sync write counts towards the interval, though it isn't a command."""
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, regs(HOLDING_ON))
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
     # Polling reads holding once and keeps it, so by now it was read long ago.
     unit._holding = UnitHolding(regs(HOLDING_ON))
     unit._holding._timeRead -= CACHE_WRITE + 1
 
     async def poll_then_turn_on():
-        await unit.async_update_status()
-        await unit.async_write_prepare()
-        unit.status.power = True
-        await unit.async_write_commit()
+        await unit.async_update()
+        await unit.async_set(power=True)
 
     asyncio.run(poll_then_turn_on())
     powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
@@ -150,13 +146,11 @@ def test_filter_reset_writes_are_spaced(fake_client):
     # Holding already matches status, so prepare has nothing to sync.
     fake_client.set_input(2000, regs(STATUS_OFF))
     fake_client.set_holding(2000, _holding(False).registers)  # power off
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     unit = D3netUnit(gateway, 0, UnitCapability([0, 0, 0]), UnitStatus(regs(STATUS_OFF)))
 
     async def reset_filter():
-        await unit.async_write_prepare()
-        unit.filter_reset()
-        await unit.async_write_commit()
+        await unit.async_reset_filter()
 
     asyncio.run(reset_filter())
     assert len(fake_client.writes) == 2

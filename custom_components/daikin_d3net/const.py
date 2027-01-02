@@ -40,13 +40,6 @@ DEFAULT_UPDATE_INTERVAL = 10
 MIN_UPDATE_INTERVAL = 5
 MAX_UPDATE_INTERVAL = 300
 
-# Seconds pymodbus waits for a connection, and for the response to each request.
-MODBUS_TIMEOUT = 10
-# Retries pymodbus makes per request before giving up. Worst case time for a
-# single request is MODBUS_TIMEOUT * (MODBUS_RETRIES + 1), so this is kept low:
-# one retry absorbs a transient RTU frame desync without stalling a poll.
-# pymodbus defaults to 3, which would be 40 seconds for one unresponsive unit.
-MODBUS_RETRIES = 1
 
 # Seconds allowed for testing the connection settings entered in a form. Polling
 # waits for the test, so this has to stay well below UPDATE_TIMEOUT.
@@ -64,38 +57,23 @@ OPERATION_MODE_ICONS = {
 }
 
 MODE_DAIKIN_HA = {
-    D3netOperationMode.AUTO: HVACMode.AUTO,
     D3netOperationMode.COOL: HVACMode.COOL,
+    D3netOperationMode.HEAT: HVACMode.HEAT,
+    D3netOperationMode.AUTO: HVACMode.AUTO,
     D3netOperationMode.DRY: HVACMode.DRY,
     D3netOperationMode.FAN: HVACMode.FAN_ONLY,
-    D3netOperationMode.HEAT: HVACMode.HEAT,
 }
+MODE_HA_DAIKIN = {value: key for key, value in MODE_DAIKIN_HA.items()}
 
-MODE_HA_DAIKIN = {
-    HVACMode.AUTO: D3netOperationMode.AUTO,
-    HVACMode.COOL: D3netOperationMode.COOL,
-    HVACMode.DRY: D3netOperationMode.DRY,
-    HVACMode.FAN_ONLY: D3netOperationMode.FAN,
-    HVACMode.HEAT: D3netOperationMode.HEAT,
+# Options of the Mode select, and states of the State sensor
+MODE_DAIKIN_TEXT = {
+    D3netOperationMode.AUTO: "Auto",
+    D3netOperationMode.COOL: "Cool",
+    D3netOperationMode.DRY: "Dry",
+    D3netOperationMode.FAN: "Fan",
+    D3netOperationMode.HEAT: "Heat",
 }
-
-MODE_HA_TEXT = {
-    HVACMode.AUTO: "Auto",
-    HVACMode.COOL: "Cool",
-    HVACMode.DRY: "Dry",
-    HVACMode.FAN_ONLY: "Fan",
-    HVACMode.HEAT: "Heat",
-    # HVACMode.OFF: "Off",
-}
-
-MODE_TEXT_HA = {
-    "Auto": HVACMode.AUTO,
-    "Cool": HVACMode.COOL,
-    "Dry": HVACMode.DRY,
-    "Fan": HVACMode.FAN_ONLY,
-    "Heat": HVACMode.HEAT,
-    # "Off": HVACMode.OFF,
-}
+MODE_TEXT_DAIKIN = {value: key for key, value in MODE_DAIKIN_TEXT.items()}
 
 ACTION_DAIKIN_HA = {
     D3netOperationMode.HEAT: HVACAction.HEATING,
@@ -128,45 +106,22 @@ FANSPEEDCAPABILITY_DAIKIN_HA = {
     ],
 }
 
+# Each has as many positions, starting from horizontal. Fixed has none to select.
 FANDIRECTIONCAPABILITY_DAIKIN_HA = {
-    D3netFanDirectionCapability.Step2: [
+    capability: [
         D3netFanDirection.Swing,
         D3netFanDirection.Stop,
-        D3netFanDirection.P0,
-        D3netFanDirection.P1,
-    ],
-    D3netFanDirectionCapability.Step3: [
-        D3netFanDirection.Swing,
-        D3netFanDirection.Stop,
-        D3netFanDirection.P0,
-        D3netFanDirection.P1,
-        D3netFanDirection.P2,
-    ],
-    D3netFanDirectionCapability.Step4: [
-        D3netFanDirection.Swing,
-        D3netFanDirection.Stop,
-        D3netFanDirection.P0,
-        D3netFanDirection.P1,
-        D3netFanDirection.P2,
-        D3netFanDirection.P3,
-    ],
-    D3netFanDirectionCapability.Step5: [
-        D3netFanDirection.Swing,
-        D3netFanDirection.Stop,
-        D3netFanDirection.P0,
-        D3netFanDirection.P1,
-        D3netFanDirection.P2,
-        D3netFanDirection.P3,
-        D3netFanDirection.P4,
-    ],
+        *(D3netFanDirection(position) for position in range(capability.value)),
+    ]
+    for capability in D3netFanDirectionCapability
+    if capability is not D3netFanDirectionCapability.Fixed
 }
 
 SWINGMODECAPABILITY_DAIKIN_HA = {
-    D3netFanDirectionCapability.Fixed: [SWING_OFF],
-    D3netFanDirectionCapability.Step2: [SWING_ON, SWING_OFF],
-    D3netFanDirectionCapability.Step3: [SWING_ON, SWING_OFF],
-    D3netFanDirectionCapability.Step4: [SWING_ON, SWING_OFF],
-    D3netFanDirectionCapability.Step5: [SWING_ON, SWING_OFF],
+    capability: [SWING_OFF]
+    if capability is D3netFanDirectionCapability.Fixed
+    else [SWING_ON, SWING_OFF]
+    for capability in D3netFanDirectionCapability
 }
 
 FANSPEED_DAIKIN_HA = {
@@ -178,23 +133,12 @@ FANSPEED_DAIKIN_HA = {
     D3netFanSpeed.High: FAN_TOP,
 }
 
-FANSPEED_HA_DAIKIN = {
-    FAN_AUTO: D3netFanSpeed.Auto,
-    FAN_LOW: D3netFanSpeed.Low,
-    FAN_MEDIUM: D3netFanSpeed.LowMedium,
-    FAN_MIDDLE: D3netFanSpeed.Medium,
-    FAN_HIGH: D3netFanSpeed.HighMedium,
-    FAN_TOP: D3netFanSpeed.High,
-}
+FANSPEED_HA_DAIKIN = {value: key for key, value in FANSPEED_DAIKIN_HA.items()}
 
+# A fixed position isn't swinging
 SWINGMODE_DAIKIN_HA = {
-    D3netFanDirection.Swing: SWING_ON,
-    D3netFanDirection.Stop: SWING_OFF,
-    D3netFanDirection.P0: SWING_OFF,
-    D3netFanDirection.P1: SWING_OFF,
-    D3netFanDirection.P2: SWING_OFF,
-    D3netFanDirection.P3: SWING_OFF,
-    D3netFanDirection.P4: SWING_OFF,
+    direction: SWING_ON if direction is D3netFanDirection.Swing else SWING_OFF
+    for direction in D3netFanDirection
 }
 
 SWINGMODE_HA_DAIKIN = {

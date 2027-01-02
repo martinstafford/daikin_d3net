@@ -45,5 +45,13 @@ jobs:
           else
             pip install -r requirements_test.txt "homeassistant==$VERSION"
           fi
+      - name: Install what Home Assistant's modbus integration needs
+        run: |
+          python - > requirements_modbus.txt <<'EOF'
+          import json, pathlib, homeassistant.components as components
+          manifest = pathlib.Path(components.__path__[0], "modbus", "manifest.json")
+          print(*json.loads(manifest.read_text())["requirements"], sep="\n")
+          EOF
+          pip install -r requirements_modbus.txt
       - name: Run tests
         run: pytest

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Mapping
 from contextlib import nullcontext
-import logging
 from typing import Any
 
 import voluptuous as vol
-
+from homeassistant.components.modbus import async_get_temporary_unit
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
@@ -18,7 +18,8 @@ from homeassistant.config_entries import (
     OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, CONF_SCAN_INTERVAL
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -27,12 +28,13 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
+from modbus_connection import ModbusError
 
-from . import create_gateway
+from . import modbus_params
 from .const import (
-    CONNECTION_TEST_TIMEOUT,
     CONF_PROTOCOL,
     CONF_SLAVE,
+    CONNECTION_TEST_TIMEOUT,
     DEFAULT_NAME,
     DEFAULT_PORT,
     DEFAULT_SLAVE,
@@ -44,6 +46,7 @@ from .const import (
     PROTOCOL_TCP,
 )
 from .d3net.encoding import SystemStatus
+from .d3net.gateway import D3netGateway
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,22 +89,24 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
-async def async_can_connect(config: Mapping[str, Any]) -> bool:
+async def async_can_connect(hass: HomeAssistant, config: Mapping[str, Any]) -> bool:
     """Return True if a Daikin gateway answers on these connection settings."""
-    gateway = create_gateway(config)
     try:
-        async with asyncio.timeout(CONNECTION_TEST_TIMEOUT):
-            await gateway.async_read(SystemStatus)
+        async with (
+            asyncio.timeout(CONNECTION_TEST_TIMEOUT),
+            async_get_temporary_unit(
+                hass, modbus_params(config), config[CONF_SLAVE]
+            ) as modbus,
+        ):
+            await D3netGateway(modbus).async_read(SystemStatus)
+    except (ModbusError, HomeAssistantError) as ex:
+        _LOGGER.warning("Connection test failed: %s", ex)
+        return False
     except TimeoutError:
         _LOGGER.warning(
             "Connection test timed out after %s seconds", CONNECTION_TEST_TIMEOUT
         )
         return False
-    except ConnectionError as ex:
-        _LOGGER.warning("Connection test failed: %s", ex)
-        return False
-    finally:
-        await gateway.async_disconnect()
     return True
 
 
@@ -133,7 +138,7 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
         async with (
             entry.runtime_data.gateway.async_paused() if loaded else nullcontext()
         ):
-            if not await async_can_connect(user_input):
+            if not await async_can_connect(self.hass, user_input):
                 return {"base": "cannot_connect"}
         return {}
 

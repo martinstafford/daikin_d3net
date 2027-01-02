@@ -1,6 +1,6 @@
 """Shared test setup.
 
-The d3net package only depends on pymodbus, not Home Assistant, so the tests
+The d3net package only depends on modbus-connection, not Home Assistant, so the tests
 import it directly from custom_components/daikin_d3net.
 """
 
@@ -9,6 +9,8 @@ import pathlib
 import sys
 import time
 
+from modbus_connection import ModbusConnectionError, ModbusDesyncError
+from modbus_connection.mock import MockModbusConnection, MockModbusUnit, WriteEvent
 import pytest
 
 sys.path.insert(
@@ -21,135 +23,113 @@ def regs(text: str) -> list[int]:
     return [int(word, 2) for word in text.split()]
 
 
-class _Response:
-    def __init__(self, registers=None, error=False):
-        self.registers = registers
-        self._error = error
-
-    def isError(self):
-        return self._error
-
-
-class FakeModbusClient:
-    """Minimal stand-in for a pymodbus client talking to a DTA116A51.
-
-    Keeps separate input and holding register maps, and records every write
-    with its perf_counter() time.
-    """
-
-    class comm_params:
-        host = "fake"
-        port = 0
+class FakeAdapter(MockModbusUnit):
+    """A DTA116A51 that records every write with its perf_counter() time."""
 
     def __init__(self):
-        self.connected = True
-        self.input: dict[int, int] = {}
-        self.holding: dict[int, int] = {}
+        super().__init__(MockModbusConnection(), 1)
         self.writes: list[tuple[float, int, list[int]]] = []
-        self.holding_reads: list[int] = []
         self.fail_writes = False
-        # Number of reads to answer with a response that has no registers
-        self.empty_reads = 0
-        self.reads = 0
+        # Number of reads to answer with the wrong response
+        self.wrong_reads = 0
+        # Number of reads that find the connection was lost
+        self.lost_reads = 0
+        self.disconnects = 0
+        self.on_write(self._record)
 
-    async def connect(self):
-        self.connected = True
-        return True
+    def _record(self, event: WriteEvent):
+        self.writes.append((time.perf_counter(), event.address, event.values))
 
-    def close(self):
-        pass
+    @property
+    def reads(self) -> int:
+        return len(self.read_events)
+
+    @property
+    def holding_reads(self) -> list[int]:
+        return [e.address for e in self.read_events if e.register_type == "holding"]
 
     def set_input(self, address: int, values: list[int]):
-        for offset, value in enumerate(values):
-            self.input[address + offset] = value
+        self.input.update(enumerate(values, address))
 
     def set_holding(self, address: int, values: list[int]):
-        for offset, value in enumerate(values):
-            self.holding[address + offset] = value
+        self.holding.update(enumerate(values, address))
 
-    def _empty_read(self):
-        self.reads += 1
-        if self.empty_reads:
-            self.empty_reads -= 1
-            return _Response([])
-        return None
+    async def _dispatch_read(self, register_type, address, count):
+        await super()._dispatch_read(register_type, address, count)
+        if self.wrong_reads:
+            self.wrong_reads -= 1
+            raise ModbusDesyncError("simulated wrong response")
+        if self.lost_reads:
+            self.lost_reads -= 1
+            self._conn.simulate_connection_lost()
+            raise ModbusConnectionError("simulated lost connection")
 
-    async def read_input_registers(self, address, count, device_id):
-        if empty := self._empty_read():
-            return empty
-        return _Response([self.input.get(address + i, 0) for i in range(count)])
-
-    async def read_holding_registers(self, address, count, device_id):
-        if empty := self._empty_read():
-            return empty
-        self.holding_reads.append(address)
-        return _Response([self.holding.get(address + i, 0) for i in range(count)])
-
-    async def write_registers(self, address, device_id, values):
+    async def write_registers(self, address, values):
         if self.fail_writes:
-            raise OSError("simulated write failure")
-        self.writes.append((time.perf_counter(), address, list(values)))
-        self.set_holding(address, values)
-        return _Response()
+            raise ModbusConnectionError("simulated write failure")
+        await super().write_registers(address, values)
+
+    async def disconnect(self):
+        self.disconnects += 1
+        await super().disconnect()
 
 
 class SharedGateway:
-    """A gateway reached by separate clients, which records when they overlap.
+    """A modbus gateway that records when connections to it overlap.
 
-    Use connect() as the client factory. Its clients share the registers of
-    fake_client, but each has its own connection.
+    Use connect() in place of ModbusConnection. Its connections all reach the
+    registers of fake_client.
     """
 
-    def __init__(self, fake_client: FakeModbusClient):
+    def __init__(self, fake_client: FakeAdapter):
         self.fake = fake_client
-        self.clients = []
-        # Requests made while another client was connected
+        self.connections: list[_SharedConnection] = []
+        # Requests made while another connection was open
         self.overlaps: list[int] = []
         # Set hold to an address to block the next read of it until release is set
         self.hold: int | None = None
         self.held = asyncio.Event()
         self.release = asyncio.Event()
 
-    def connect(self, **_kwargs):
-        client = _SharedClient(self)
-        self.clients.append(client)
-        return client
+    def connect(self, _params=None):
+        connection = _SharedConnection(self)
+        self.connections.append(connection)
+        return connection
 
 
-class _SharedClient:
-    comm_params = FakeModbusClient.comm_params
-
+class _SharedConnection(MockModbusConnection):
     def __init__(self, gateway: SharedGateway):
-        self._gateway = gateway
-        self.connected = False
+        super().__init__()
+        self.gateway = gateway
 
-    async def connect(self):
-        self.connected = True
-        return True
+    def for_unit(self, unit_id):
+        return _SharedUnit(self, unit_id)
 
-    def close(self):
-        self.connected = False
 
-    async def _request(self, method, address, **kwargs):
-        gateway = self._gateway
-        if any(c.connected for c in gateway.clients if c is not self):
-            gateway.overlaps.append(address)
-        if address == gateway.hold:
-            gateway.hold = None
-            gateway.held.set()
-            await gateway.release.wait()
-        # A real request takes time, which lets other tasks in
-        await asyncio.sleep(0.01)
-        return await getattr(gateway.fake, method)(address=address, **kwargs)
+class _SharedUnit(MockModbusUnit):
+    async def _request(self, method, address, argument):
+        gateway = self._conn.gateway
+        # The mock doesn't take turns, unlike a real connection
+        async with self._conn._pacer.paced(self._unit_id):
+            await self._conn.connect()
+            if any(c.connected for c in gateway.connections if c is not self._conn):
+                gateway.overlaps.append(address)
+            if address == gateway.hold:
+                gateway.hold = None
+                gateway.held.set()
+                await gateway.release.wait()
+            # A real request takes time, which lets other tasks in
+            await asyncio.sleep(0.01)
+            return await getattr(gateway.fake, method)(address, argument)
 
-    async def read_input_registers(self, **kwargs):
-        return await self._request("read_input_registers", **kwargs)
+    async def read_input_registers(self, address, count):
+        return await self._request("read_input_registers", address, count)
 
-    async def read_holding_registers(self, **kwargs):
-        return await self._request("read_holding_registers", **kwargs)
+    async def read_holding_registers(self, address, count):
+        return await self._request("read_holding_registers", address, count)
 
-    async def write_registers(self, **kwargs):
-        return await self._request("write_registers", **kwargs)
+    async def write_registers(self, address, values):
+        return await self._request("write_registers", address, values)
 
 
 @pytest.fixture
@@ -159,4 +139,4 @@ def shared_gateway(fake_client):
 
 @pytest.fixture
 def fake_client():
-    return FakeModbusClient()
+    return FakeAdapter()

@@ -13,10 +13,8 @@ from .const import (
     FANSPEED_DAIKIN_HA,
     FANSPEED_HA_DAIKIN,
     FANSPEEDCAPABILITY_DAIKIN_HA,
-    MODE_DAIKIN_HA,
-    MODE_HA_DAIKIN,
-    MODE_HA_TEXT,
-    MODE_TEXT_HA,
+    MODE_DAIKIN_TEXT,
+    MODE_TEXT_DAIKIN,
     OPERATION_MODE_ICONS,
 )
 from .d3net.const import (
@@ -65,12 +63,17 @@ class D3netSelectMode(D3netEntity, SelectEntity):
         """Initialize custom properties the mode selector."""
         super().__init__(coordinator, unit)
         self._set_name("Mode")
-        self._attr_options = [MODE_HA_TEXT[name] for name in MODE_HA_TEXT]
+        # The adapter rejects a mode that the unit isn't capable of
+        self._attr_options = [
+            text
+            for mode, text in MODE_DAIKIN_TEXT.items()
+            if mode in unit.capabilities.modes
+        ]
 
     @property
     def current_option(self) -> str | None:
         """Current Operating Mode, or None for an unknown one."""
-        return MODE_HA_TEXT.get(MODE_DAIKIN_HA.get(self._unit.status.operating_mode))
+        return MODE_DAIKIN_TEXT.get(self._unit.status.operating_mode)
 
     @property
     def icon(self) -> str:
@@ -79,8 +82,7 @@ class D3netSelectMode(D3netEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change the selected Mode."""
-        async with self._async_write() as unit:
-            unit.status.operating_mode = MODE_HA_DAIKIN[MODE_TEXT_HA[option]]
+        await self._async_set(operating_mode=MODE_TEXT_DAIKIN[option])
 
 
 class D3netSelectFanSpeed(D3netEntity, SelectEntity):
@@ -103,8 +105,7 @@ class D3netSelectFanSpeed(D3netEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change the Fan Speed."""
-        async with self._async_write() as unit:
-            unit.status.fan_speed = FANSPEED_HA_DAIKIN[option.lower()]
+        await self._async_set(fan_speed=FANSPEED_HA_DAIKIN[option.lower()])
 
 
 class D3netSelectFanDirection(D3netEntity, SelectEntity):
@@ -129,8 +130,7 @@ class D3netSelectFanDirection(D3netEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change the Fan Direction."""
-        async with self._async_write() as unit:
-            unit.status.fan_direct = D3netFanDirection[option.capitalize()]
+        await self._async_set(fan_direct=D3netFanDirection[option.capitalize()])
 
 
 def _option(value: D3netVentilationMode | D3netVentilationRate) -> str:
@@ -157,7 +157,7 @@ class D3netSelectVentilationMode(D3netEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Change the Ventilation Mode."""
         mode = D3netVentilationMode[option.replace(" ", "_").upper()]
-        await self._async_set_extra("ventilation_mode", mode)
+        await self._async_set_extra(ventilation_mode=mode)
 
 
 class D3netSelectVentilationRate(D3netEntity, SelectEntity):
@@ -178,5 +178,4 @@ class D3netSelectVentilationRate(D3netEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         """Change the Ventilation Rate."""
-        async with self._async_write() as unit:
-            unit.status.ventilation_rate = D3netVentilationRate[option.upper()]
+        await self._async_set(ventilation_rate=D3netVentilationRate[option.upper()])

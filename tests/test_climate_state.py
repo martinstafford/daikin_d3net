@@ -95,3 +95,13 @@ def test_unknown_fan_speed_steps_leave_out_the_fan_speed(coordinator):  # noqa: 
     names = {e._attr_name for e in _entities("select", coordinator) if e._unit is unit}
     assert names == {"Mode", "Fan Direction"}
     assert len(_entities("climate", coordinator)) == 2
+
+
+def test_only_modes_the_unit_is_capable_of_are_offered(coordinator):  # noqa: F811
+    unit = coordinator.gateway.units[0]
+    # Cooling and fan only
+    unit.capabilities._encode_uint(0, 5, 0b00011)
+    climate = _entities("climate", coordinator)[0]
+    assert climate.hvac_modes == ["off", "cool", "fan_only"]
+    select = _entities("select", coordinator)[0]
+    assert select.options == ["Cool", "Fan"]

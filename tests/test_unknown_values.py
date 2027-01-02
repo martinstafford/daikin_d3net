@@ -61,7 +61,9 @@ def test_an_unknown_fan_value_turns_fan_control_off(start, value):
     assert holding.fan_speed is D3netFanSpeed.Low
     assert holding.fan_direct is D3netFanDirection.P1
     # Or every poll would write them again
-    assert not holding.differs(status, FAN)
+    holding.written()
+    holding.sync(status, FAN)
+    assert not holding.dirty
     holding.sync(UnitStatus(list(ON)), FAN)
     assert holding.fan_control
 
@@ -75,7 +77,7 @@ def test_one_odd_unit_does_not_stop_the_others(fake_client, start, length, value
     for index, registers in enumerate((odd, ON)):
         fake_client.set_input(1000 + index * 3, CAPABILITY)
         fake_client.set_input(2000 + index * 6, registers)
-    gateway = D3netGateway(lambda: fake_client, 1)
+    gateway = D3netGateway(fake_client)
     asyncio.run(gateway.async_setup())
     asyncio.run(gateway.async_update())
     writes = len(fake_client.writes)
