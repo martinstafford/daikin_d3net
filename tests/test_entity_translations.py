@@ -1,4 +1,4 @@
-"""Names and icons come from the translations and icons.json. Needs Home Assistant."""
+"""Names come from the translations, and icons are on the entities. Needs Home Assistant."""
 
 import json
 import pathlib
@@ -8,6 +8,7 @@ import pytest
 pytest.importorskip("homeassistant")
 
 from custom_components.daikin_d3net import PLATFORMS  # noqa: E402
+from custom_components.daikin_d3net.const import ENTITY_ICONS  # noqa: E402
 from test_entities import _entities, stand_in  # noqa: E402
 from test_extras import set_units  # noqa: E402
 
@@ -54,6 +55,11 @@ def test_english_names_match_the_unique_ids(found):
                 assert english[platform][key]["name"] == name
 
 
-def test_icons_are_for_existing_entities(found):
-    for platform, icons in _load(ROOT / "icons.json").items():
-        assert set(icons) <= set(found[platform])
+def test_icons_are_on_the_entities(found):
+    """Cards and templates can only use an icon that is in the state."""
+    keys = {key for entities in found.values() for key in entities}
+    assert set(ENTITY_ICONS) <= keys
+    for entities in found.values():
+        for key, entity in entities.items():
+            assert key is None or entity.icon == ENTITY_ICONS.get(key, entity.icon)
+    assert found["climate"][None].icon.startswith("mdi:")

@@ -146,3 +146,33 @@ SWINGMODE_HA_DAIKIN = {
     SWING_ON: D3netFanDirection.Swing,
     SWING_OFF: D3netFanDirection.Stop,
 }
+
+# Icons of the entities, by translation key. They are set on the entities, and not
+# in icons.json, so that they are in the state for cards and templates to use.
+ENTITY_ICONS = {
+    "filter_warning": "mdi:air-filter",
+    "hot_water_requested": "mdi:water-sync",
+    "forced_off": "mdi:power-off",
+    "demand": "mdi:thermostat",
+    "defrost_or_hot_start": "mdi:snowflake-melt",
+    "fan_running": "mdi:fan",
+    "heater": "mdi:radiator",
+    "adapter_ready": "mdi:check-network-outline",
+    "other_controller": "mdi:lan",
+    "filter_reset": "mdi:vacuum",
+    "setpoint": "mdi:thermometer-check",
+    "heating_water_setpoint": "mdi:thermometer-water",
+    "cooling_water_setpoint": "mdi:thermometer-water",
+    "hot_water_setpoint": "mdi:water-thermometer",
+    "fan_speed": "mdi:fan",
+    "fan_direction": "mdi:arrow-decision",
+    "ventilation_mode": "mdi:hvac",
+    "ventilation_rate": "mdi:fan",
+    "error_code": "mdi:alert-circle-outline",
+    "error_description": "mdi:alert-circle-outline",
+    "cool_heat_master": "mdi:sun-snowflake-variant",
+    "units_calling": "mdi:thermostat",
+    "power": "mdi:power-standby",
+    "hot_water_reheat": "mdi:water-boiler",
+    "low_noise": "mdi:volume-low",
+}

@@ -22,6 +22,7 @@ from .const import (
     FANSPEEDCAPABILITY_DAIKIN_HA,
     MODE_DAIKIN_HA,
     MODE_HA_DAIKIN,
+    OPERATION_MODE_ICONS,
     SWINGMODE_DAIKIN_HA,
     SWINGMODE_HA_DAIKIN,
     SWINGMODECAPABILITY_DAIKIN_HA,
@@ -54,8 +55,6 @@ class D3netClimate(D3netEntity, ClimateEntity):
     """Daikin Modbus Climate Entity."""
 
     _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
-    # For the icons of its modes, as it has no name of its own
-    _attr_translation_key = "unit"
 
     def __init__(self, coordinator: D3netCoordinator, unit: D3netUnit) -> None:
         """Daikin Modbus Climate Entity Initialization."""
@@ -125,6 +124,13 @@ class D3netClimate(D3netEntity, ClimateEntity):
         if status.operating_mode == D3netOperationMode.DRY:
             return HVACAction.DRYING
         return ACTION_DAIKIN_HA.get(status.operating_current)
+
+    @property
+    def icon(self) -> str:
+        """Icon for the current mode."""
+        if not self._unit.status.power:
+            return "mdi:power-standby"
+        return OPERATION_MODE_ICONS.get(self._unit.status.operating_mode, "mdi:hvac")
 
     @property
     def native_current_temperature(self) -> float | None:

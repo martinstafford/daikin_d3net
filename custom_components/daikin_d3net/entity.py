@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
+from .const import ENTITY_ICONS
 from .coordinator import D3netCoordinator
 from .d3net.gateway import D3netUnit
 
@@ -29,7 +30,7 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
         The unique id has the original device name and this English name. It
         must not change, as it is how Home Assistant recognises the entity. The
         name that is shown comes from the translations, and the icon from
-        icons.json. Their key is this name in lower case with underscores.
+        ENTITY_ICONS. Their key is this name in lower case with underscores.
         """
         super().__init__(coordinator, context=unit)
         self._unit = unit
@@ -40,6 +41,8 @@ class D3netEntity(CoordinatorEntity[D3netCoordinator]):
             self._attr_unique_id = self._unit_name
         else:
             self._attr_translation_key = slugify(name)
+            if icon := ENTITY_ICONS.get(self._attr_translation_key):
+                self._attr_icon = icon
             self._attr_unique_id = f"{self._unit_name} {name}"
 
     def _error(self, ex: ModbusError) -> HomeAssistantError:
@@ -89,6 +92,8 @@ class D3netSystemEntity(CoordinatorEntity[D3netCoordinator]):
         """Initialize the entity. The key has to be unique in its platform."""
         super().__init__(coordinator)
         self._attr_translation_key = key
+        if icon := ENTITY_ICONS.get(key):
+            self._attr_icon = icon
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{key}"
         self._attr_device_info = coordinator.system_device_info
 
