@@ -38,7 +38,9 @@ Choices that look like mistakes, or go against a Home Assistant guideline, but a
 
 **Writes that change nothing aren't logged.** It happens for every unit in every poll.
 
-**`CONNECTION_TEST_TIMEOUT` is short.** Polls wait while a form tests its settings, so it has to stay well below `UPDATE_TIMEOUT`.
+**`CONNECTION_TEST_TIMEOUT` is short.** Polls wait while a form tests its settings, so it has to stay well below `MIN_UPDATE_TIMEOUT`, the lowest limit that a user can set for a poll.
+
+**Only three timings are options.** The polling interval, the delay after a command and the time limit of a poll depend on the installation. The others, such as `WRITE_INTERVAL` and the retries, are for how the adapter works, and a wrong value loses commands.
 
 ## Settings
 

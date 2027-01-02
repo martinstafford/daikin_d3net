@@ -28,9 +28,11 @@ from custom_components.daikin_d3net import (  # noqa: E402
 )
 from custom_components.daikin_d3net.const import (  # noqa: E402
     CONF_BAUDRATE,
+    CONF_CACHE_WRITE,
     CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
+    CONF_UPDATE_TIMEOUT,
     DOMAIN,
     PROTOCOL_RTU_OVER_TCP,
     PROTOCOL_TCP,
@@ -228,33 +230,66 @@ def test_connection_test_gives_up(in_hass, clients, shared_gateway, monkeypatch)
     assert not any(client.connected for client in shared_gateway.connections)
 
 
-def test_options_change_the_polling_interval(in_hass, clients):
+def test_options_change_the_timing(in_hass, clients):
     async def run(hass):
         entry = await add_entry(hass, "Daikin", OLD)
         assert entry.runtime_data.update_interval.total_seconds() == 10
+        assert entry.runtime_data.gateway.cache_write == 35
         before = registered(hass, entry)
 
         options = hass.config_entries.options
         form = await options.async_init(entry.entry_id)
         assert form["step_id"] == "init"
-        for interval in (4, 301):
-            with pytest.raises(InvalidData):
-                await options.async_configure(
-                    form["flow_id"], {CONF_SCAN_INTERVAL: interval}
-                )
+        for key, *wrong in (
+            (CONF_SCAN_INTERVAL, 4, 301),
+            (CONF_CACHE_WRITE, 14, 121),
+            (CONF_UPDATE_TIMEOUT, 29, 301),
+        ):
+            for value in wrong:
+                with pytest.raises(InvalidData):
+                    await options.async_configure(form["flow_id"], {key: value})
         result = await options.async_configure(
-            form["flow_id"], {CONF_SCAN_INTERVAL: 30.0}
+            form["flow_id"], {CONF_SCAN_INTERVAL: 30.0, CONF_CACHE_WRITE: 60.0}
         )
         await hass.async_block_till_done()
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert entry.state is ConfigEntryState.LOADED
         assert entry.runtime_data.update_interval.total_seconds() == 30
+        assert entry.runtime_data.gateway.cache_write == 60
         assert registered(hass, entry) == before
 
         # The options survive a reconfigure
         await submit(hass, await open_form(hass, entry), NEW)
-        assert entry.options == {CONF_SCAN_INTERVAL: 30}
+        assert entry.options == {
+            CONF_SCAN_INTERVAL: 30,
+            CONF_CACHE_WRITE: 60,
+            CONF_UPDATE_TIMEOUT: 30,
+        }
         assert entry.runtime_data.update_interval.total_seconds() == 30
+        assert entry.runtime_data.gateway.cache_write == 60
+
+    in_hass(run)
+
+
+def test_poll_stops_at_the_time_limit_of_the_options(
+    in_hass, clients, fake_client, monkeypatch
+):
+    async def run(hass):
+        entry = await add_entry(hass, "Daikin", OLD)
+        # Shorter than the form allows, to keep the test short
+        hass.config_entries.async_update_entry(
+            entry, options={CONF_UPDATE_TIMEOUT: 0.05}
+        )
+        await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.LOADED
+
+        monkeypatch.setattr(
+            fake_client, "read_input_registers", lambda *_: asyncio.sleep(60)
+        )
+        async with asyncio.timeout(5):
+            await poll(hass, entry)
+        assert not entry.runtime_data.last_update_success
+        assert "after 0.05 seconds" in str(entry.runtime_data.last_exception)
 
     in_hass(run)
 
@@ -649,6 +684,9 @@ def test_every_form_has_its_texts_in_every_language(path):
         # Says why the prefix isn't there
         assert steps[f"reconfigure_{kind}"]["description"]
         assert set(steps[kind]["data"]) == fields | {CONF_NAME}
+    fields = {str(key) for key in config_flow.OPTIONS_SCHEMA.schema}
+    for part in ("data", "data_description"):
+        assert set(texts["options"]["step"]["init"][part]) == fields
     assert set(texts["selector"][CONF_FRAMING]["options"]) == set(config_flow.FRAMINGS)
     errors = {"already_configured", "cannot_connect", "device_in_use", "name_exists"}
     assert errors <= set(texts["config"]["error"])

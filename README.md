@@ -103,7 +103,11 @@ A unit that you add later is found by itself. After removing one, reload the int
 
 To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. You can also change between a gateway and a serial port, and keep your entities. If several adapters share a serial port, changing its speed, parity or stop bits for one changes them for all. The new settings are tested in the same way. The entity prefix can't be changed.
 
-How often the units are polled, every 10 seconds by default, can be changed with Configure on the same page.
+These can be changed with Configure on the same page:
+
+- **Polling interval** is how often the units are read, every 10 seconds by default.
+- **Delay after a command** is how long a unit isn't read after you change it, 35 seconds by default. Changes made at a wall controller in that time don't show up, and your next command can overwrite them. If it is too short, the unit can go back to its previous settings. How low it can safely go hasn't been tested, so after lowering it, check that a change of fan speed stays.
+- **Poll time limit** is how long reading every unit may take, 30 seconds by default. Raise it if you have many units or a slow gateway, and the log says that polling timed out.
 
 When reporting a problem, please attach the file from Download diagnostics in the entry's menu. It contains the settings and the registers of each unit, with the gateway address removed.
 

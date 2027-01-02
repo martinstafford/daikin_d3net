@@ -126,7 +126,7 @@ def test_request_after_a_cancelled_one_uses_a_new_connection(gateway, fake_clien
 
 def test_endless_request_is_a_modbus_error(gateway, fake_client, monkeypatch):
     """The connection repeats a request answered with "busy" for up to a minute."""
-    monkeypatch.setattr(gateway_module, "UPDATE_TIMEOUT", 0.01)
+    monkeypatch.setattr(gateway_module, "BUSY_TIMEOUT", 0.01)
     monkeypatch.setattr(
         fake_client, "read_input_registers", lambda *_: asyncio.sleep(60)
     )

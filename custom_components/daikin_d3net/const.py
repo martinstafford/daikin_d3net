@@ -56,8 +56,23 @@ DEFAULT_UPDATE_INTERVAL = 10
 MIN_UPDATE_INTERVAL = 5
 MAX_UPDATE_INTERVAL = 300
 
+# Seconds that polls skip a unit for after a command. The default is CACHE_WRITE.
+# If it is shorter than the unit takes to report the result, the next poll undoes
+# the command. The lowest value is a guess, and hasn't been tested on real units.
+CONF_CACHE_WRITE = "cache_write"
+MIN_CACHE_WRITE = 15
+MAX_CACHE_WRITE = 120
+
+# Seconds allowed for a complete poll of every unit. Without it a gateway that
+# accepts a connection and then never answers would stall a poll for a long time,
+# as each unit would use up its own timeouts.
+CONF_UPDATE_TIMEOUT = "update_timeout"
+DEFAULT_UPDATE_TIMEOUT = 30
+MIN_UPDATE_TIMEOUT = 30
+MAX_UPDATE_TIMEOUT = 300
+
 # Seconds allowed for testing the connection settings entered in a form. Polling
-# waits for the test, so this has to stay well below UPDATE_TIMEOUT.
+# waits for the test, so this has to stay well below MIN_UPDATE_TIMEOUT.
 CONNECTION_TEST_TIMEOUT = 10
 
 OPERATION_MODE_ICONS = {

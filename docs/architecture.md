@@ -19,11 +19,11 @@ Everything in `d3net/` works without Home Assistant. It gets a `ModbusUnit` from
 | `config_flow.py` | Setup, Reconfigure and options forms, and the connection test |
 | `coordinator.py` | `D3netCoordinator`, the poll, device info, reload when a unit appears |
 | `entity.py` | `D3netEntity` for a unit, `D3netSystemEntity` for the adapter |
-| `const.py` | Mapping between Daikin and Home Assistant values, `ENTITY_ICONS`, settings |
+| `const.py` | Mapping between Daikin and Home Assistant values, `ENTITY_ICONS`, settings and their limits |
 | `diagnostics.py` | Registers for bug reports, with the address removed |
 | `d3net/const.py` | Enums of register values |
 | `d3net/encoding.py` | One class for each block of registers |
-| `d3net/gateway.py` | `D3netGateway`, `D3netUnit`, `D3netUnitExtras`, and the timing constants |
+| `d3net/gateway.py` | `D3netGateway`, `D3netUnit`, `D3netUnitExtras`, and the timing of requests |
 
 ## The connection
 
@@ -55,7 +55,7 @@ When a connected unit isn't known yet, the coordinator schedules a reload, which
 3. Copies the status, applies the changes, and writes the holding registers if they changed.
 4. Shows the new state at once, and every entity is updated.
 
-Polls then skip that unit's status for `CACHE_WRITE` seconds, as it still reports its old state. If a write fails the status stays as it was, and the holding registers are read again next time.
+Polls then skip that unit's status for `gateway.cache_write` seconds (an option, `CACHE_WRITE` by default), as it still reports its old state. If a write fails the status stays as it was, and the holding registers are read again next time.
 
 Change several properties in one `async_set` call, and not in several, so that it is one write.
 

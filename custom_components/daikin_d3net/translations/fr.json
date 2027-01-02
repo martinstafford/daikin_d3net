@@ -72,10 +72,14 @@
             "init": {
                 "title": "Options Daikin",
                 "data": {
-                    "scan_interval": "Intervalle d'interrogation"
+                    "scan_interval": "Intervalle d'interrogation",
+                    "cache_write": "Délai après une commande",
+                    "update_timeout": "Durée maximale d'interrogation"
                 },
                 "data_description": {
-                    "scan_interval": "Fréquence de lecture de l'état des unités. Un intervalle plus long réduit le trafic sur la passerelle, mais les changements effectués ailleurs mettent plus de temps à apparaître."
+                    "scan_interval": "Fréquence de lecture de l'état des unités. Un intervalle plus long réduit le trafic sur la passerelle, mais les changements effectués ailleurs mettent plus de temps à apparaître.",
+                    "cache_write": "Temps d'attente après la modification d'une unité avant de relire son état. Les changements effectués ailleurs pendant ce temps n'apparaissent pas et peuvent être écrasés. S'il est trop court, l'unité peut revenir à ses réglages précédents, car certains changements, comme la vitesse du ventilateur, mettent un certain temps à remonter jusqu'à la passerelle.",
+                    "update_timeout": "Temps que peut prendre la lecture de toutes les unités avant qu'elles soient affichées comme indisponibles. Augmentez-le s'il y a beaucoup d'unités ou si la passerelle est lente, et que le journal indique que l'interrogation a expiré."
                 }
             }
         }

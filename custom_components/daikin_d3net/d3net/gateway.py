@@ -34,7 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds between modbus access
 THROTTLE_DELAY = 0.025
-# Seconds before we read from a unit after writing to it.
+# Seconds before we read from a unit after writing to it, unless the gateway is
+# given another value.
 # This is how long we don't care what manual changes are made on the panel and we'll overwrite them.
 # The fan speed change takes a long time to propagate back to the modbus gateway so needs to be this high.
 CACHE_WRITE = 35
@@ -48,11 +49,9 @@ REQUEST_TIMEOUT = 10
 REQUEST_RETRIES = 1
 # Seconds to wait before each repeat.
 RETRY_DELAY = 0.5
-# Seconds allowed for a complete poll of every unit, and for any one request.
-# A gateway that accepts a connection and then never answers would stall a poll
-# for REQUEST_TIMEOUT * (REQUEST_RETRIES + 1) for each unit, and the connection
-# repeats a request that is answered with "busy" for up to a minute.
-UPDATE_TIMEOUT = 30
+# Seconds allowed for any one request, as the connection repeats one that is
+# answered with "busy" for up to a minute.
+BUSY_TIMEOUT = 30
 # Seconds allowed for unit discovery, which makes two reads per connected unit,
 # and up to two more for the ones that could be specialised.
 SETUP_TIMEOUT = 90
@@ -79,13 +78,18 @@ def format_unit_id(index: int) -> str:
 class D3netGateway:
     """Daikin DIII-NET Interface Gateway."""
 
-    def __init__(self, modbus: ModbusUnit) -> None:
+    def __init__(self, modbus: ModbusUnit, cache_write: float = CACHE_WRITE) -> None:
         """Initialise the D3net Gateway.
 
         modbus is the adapter, on a connection that other devices may share. It
         stays open between requests, and reconnects by itself when it is lost.
+
+        cache_write is how many seconds polls skip a unit for after a command.
+        If it is shorter than the unit takes to report the result, the next poll
+        undoes the command.
         """
         self._modbus = modbus
+        self._cache_write = cache_write
         modbus.set_message_spacing(THROTTLE_DELAY)
         modbus.require_timeout(REQUEST_TIMEOUT)
         # Held for each request and its repeats
@@ -98,6 +102,11 @@ class D3netGateway:
         self._skipped: list[int] = []
         # Time that reading errors last failed
         self._errors_failed: float | None = None
+
+    @property
+    def cache_write(self) -> float:
+        """Seconds that polls skip a unit for after a command."""
+        return self._cache_write
 
     @property
     def units(self) -> list["D3netUnit"]:
@@ -180,7 +189,7 @@ class D3netGateway:
                     await self._async_reconnect()
                 connected = self._modbus.connected
                 try:
-                    async with asyncio.timeout(UPDATE_TIMEOUT):
+                    async with asyncio.timeout(BUSY_TIMEOUT):
                         return await request()
                 except asyncio.CancelledError:
                     self._unanswered = True
@@ -190,7 +199,7 @@ class D3netGateway:
                     error = ex
                     if not isinstance(ex, ModbusError):
                         error = ModbusTimeoutError(
-                            f"no answer within {UPDATE_TIMEOUT} seconds"
+                            f"no answer within {BUSY_TIMEOUT} seconds"
                         )
                 except ModbusProtocolError as ex:
                     self._unanswered = True
@@ -419,7 +428,7 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
         async with self._lock:
             # The unit hasn't necessarily reported the result of a command yet.
             # Copying its old state to the holding registers would undo it.
-            if self._holding and self._holding.writeWithin(CACHE_WRITE):
+            if self._holding and self._holding.writeWithin(self._gateway.cache_write):
                 _LOGGER.debug(
                     "Read %02i skipped on read-after-write delay", self._index
                 )
@@ -453,12 +462,12 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
 
     async def _async_prepare(self) -> None:
         """Make sure that the holding registers match the status before a command."""
-        # Only reload them if they're older than CACHE_WRITE, otherwise assume
+        # Only reload them if they're older than cache_write, otherwise assume
         # we're authoritative. Also keep them just after a write, as they hold
         # the time the next write has to be spaced from.
         if self._holding is None or not (
-            self._holding.readWithin(CACHE_WRITE)
-            or self._holding.writeWithin(CACHE_WRITE)
+            self._holding.readWithin(self._gateway.cache_write)
+            or self._holding.writeWithin(self._gateway.cache_write)
             or self._holding.writeDelay(WRITE_INTERVAL)
         ):
             await self._async_read_holding()
