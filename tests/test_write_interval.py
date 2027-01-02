@@ -13,7 +13,7 @@ import pytest
 from conftest import CAPABILITY, HOLDING_ON, STATUS_OFF, regs
 from d3net import gateway as gateway_module
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
-from d3net.gateway import CACHE_WRITE, D3netGateway, D3netUnit
+from d3net.gateway import REPORT_TIMEOUT, D3netGateway, D3netUnit
 
 # The adapter needs at least this
 assert gateway_module.WRITE_INTERVAL >= 0.5
@@ -129,7 +129,7 @@ def test_command_right_after_a_poll_sync_is_spaced(fake_client):
     )
     # Polling reads holding once and keeps it, so by now it was read long ago.
     unit._holding = UnitHolding(regs(HOLDING_ON))
-    unit._holding._timeRead -= CACHE_WRITE + 1
+    unit._holding._timeRead -= REPORT_TIMEOUT + 1
 
     async def poll_then_turn_on():
         await unit.async_update()

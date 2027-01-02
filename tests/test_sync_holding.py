@@ -12,11 +12,16 @@ from modbus_connection import ModbusError
 import pytest
 
 from conftest import CAPABILITY, HOLDING_OFF, HOLDING_ON, STATUS_OFF, STATUS_ON, regs
-from d3net.const import D3netFanDirection, D3netFanSpeed
+from d3net.const import (
+    D3netFanDirection,
+    D3netFanSpeed,
+    D3netOperationMode,
+    D3netVentilationRate,
+)
 from d3net.encoding import UnitCapability, UnitHolding, UnitStatus
 from d3net.gateway import (
-    CACHE_WRITE,
-    FAN_REPORT,
+    FILTER_RESET_TIME,
+    REPORT_TIMEOUT,
     D3netGateway,
     D3netUnit,
     FilterResetError,
@@ -25,12 +30,10 @@ from d3net.gateway import (
 PROPS = ["power", "fan_direct", "fan_speed", "operating_mode", "temp_setpoint"]
 
 
-def _unit(
-    fake_client, status: str, holding: str, cache_write: float = CACHE_WRITE
-) -> D3netUnit:
+def _unit(fake_client, status: str, holding: str, **timing: float) -> D3netUnit:
     fake_client.set_input(2000, regs(status))
     fake_client.set_holding(2000, regs(holding))
-    gateway = D3netGateway(fake_client, cache_write)
+    gateway = D3netGateway(fake_client, **timing)
     return D3netUnit(
         gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(status))
     )
@@ -50,14 +53,6 @@ def test_sync_is_only_dirty_when_it_changes_something(holding, status, dirty):
     assert registers.dirty is dirty
 
 
-def test_written_without_timestamp_does_not_start_read_delay():
-    holding = UnitHolding(regs(HOLDING_ON))
-    holding.power = False
-    holding.written(timestamp=False)
-    assert not holding.dirty
-    assert not holding.writeWithin(CACHE_WRITE)
-
-
 def test_poll_after_wall_change_syncs_holding_once(fake_client):
     # HA last turned the unit on; it has since been turned off at the wall.
     unit = _unit(fake_client, STATUS_OFF, HOLDING_ON)
@@ -68,8 +63,6 @@ def test_poll_after_wall_change_syncs_holding_once(fake_client):
     assert [(address, values) for _, address, values in fake_client.writes] == [
         (2000, regs(HOLDING_OFF))
     ]
-    # Polling carries on as normal: the sync write isn't a command.
-    assert not unit._holding.writeWithin(CACHE_WRITE)
 
     # Nothing more to do on later polls, and holding isn't re-read.
     asyncio.run(unit.async_update())
@@ -119,22 +112,18 @@ def test_no_sync_while_a_command_is_pending(fake_client):
     assert fake_client.holding[2000] & 1  # still on
 
 
-@pytest.mark.parametrize(("cache_write", "skipped"), [(10, True), (5, False)])
-def test_polls_skip_a_unit_for_as_long_as_the_gateway_is_told(
-    fake_client, cache_write, skipped
+@pytest.mark.parametrize(("report_timeout", "kept"), [(10, True), (5, False)])
+def test_polls_keep_a_command_for_as_long_as_the_gateway_is_told(
+    fake_client, report_timeout, kept
 ):
-    unit = _unit(fake_client, STATUS_OFF, HOLDING_OFF, cache_write)
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON, report_timeout=report_timeout)
 
-    async def turn_on_then_poll():
-        await unit.async_set(power=True)
-        # As if the command was 7 seconds ago
-        unit.holding._timeWrite -= 7
-        fake_client.set_input(2000, regs(STATUS_ON))
-        reads = fake_client.reads
-        await unit.async_update()
-        return fake_client.reads == reads
+    async def run():
+        await unit.async_set(power=False)
+        await _poll(unit, fake_client, 7)
 
-    assert asyncio.run(turn_on_then_poll()) is skipped
+    asyncio.run(run())
+    assert unit.status.power is not kept
 
 
 def test_failed_sync_is_retried_on_the_next_poll(fake_client):
@@ -210,7 +199,7 @@ def test_filter_reset_is_ended_by_the_next_sync(fake_client, ended_by):
     asyncio.run(unit.async_update())
     fake_client.writes.clear()
     asyncio.run(unit.async_reset_filter())
-    # Polls wait for a while after any command
+    # Polls leave it on for a while
     asyncio.run(unit.async_update())
     assert resets() == [True]
 
@@ -218,13 +207,15 @@ def test_filter_reset_is_ended_by_the_next_sync(fake_client, ended_by):
         asyncio.run(unit.async_set(power=False))
     else:
         if ended_by == "poll":
-            unit.holding._timeWrite -= CACHE_WRITE + 1
+            unit.holding._timeWrite -= FILTER_RESET_TIME + 1
         else:
             unit = D3netUnit(
                 D3netGateway(fake_client), 0, unit.capabilities, unit.status
             )
         asyncio.run(unit.async_update())
-    assert resets() == [True, False]
+    # A command ends it in a write of its own first
+    assert resets()[:2] == [True, False]
+    assert not any(resets()[1:])
 
 
 # The second register of unit 1-06, which these cleared the filter sign of on
@@ -239,9 +230,9 @@ def _writes(fake_client):
 
 
 def _poll_later(unit):
-    """Poll once the unit had time to report the result of a command."""
+    """Poll once a filter reset had enough time."""
     if unit.holding:
-        unit.holding._timeWrite -= CACHE_WRITE + 1
+        unit.holding._timeWrite -= FILTER_RESET_TIME + 1
     asyncio.run(unit.async_update())
 
 
@@ -356,8 +347,8 @@ async def _poll(unit, fake_client, seconds: float, **reported):
     """Poll a unit that reports these values, this long after the last poll."""
     unit.holding._timeWrite -= seconds
     unit.holding._timeRead -= seconds
-    if unit._fan_changed is not None:
-        unit._fan_changed -= seconds
+    for name, (sent, replaced) in unit._pending.items():
+        unit._pending[name] = (sent - seconds, replaced)
     fake_client.set_input(2000, _status(**reported)._registers)
     await unit.async_update()
 
@@ -368,7 +359,7 @@ def _held_speed(fake_client) -> D3netFanSpeed:
 
 
 def test_fan_command_is_kept_until_the_unit_reports_it(fake_client):
-    """The adapter can take longer than CACHE_WRITE to report a new fan speed.
+    """The adapter can take about a minute to report a new fan speed.
 
     The next poll then used to copy the old one back, which undid the command.
     Everything else the unit reports is still used.
@@ -378,7 +369,7 @@ def test_fan_command_is_kept_until_the_unit_reports_it(fake_client):
 
     async def run():
         await unit.async_set(fan_speed=D3netFanSpeed.High)
-        await _poll(unit, fake_client, CACHE_WRITE + 1, temp_setpoint=21)
+        await _poll(unit, fake_client, 36, temp_setpoint=21)
         assert unit.status.fan_speed is D3netFanSpeed.High
         assert unit.status.temp_setpoint == 21
         assert _held_speed(fake_client) is D3netFanSpeed.High
@@ -399,7 +390,7 @@ def test_fan_command_the_unit_never_reports_is_given_up_on(fake_client):
 
     async def run():
         await unit.async_set(fan_speed=D3netFanSpeed.High)
-        await _poll(unit, fake_client, FAN_REPORT + 1)
+        await _poll(unit, fake_client, REPORT_TIMEOUT + 1)
 
     asyncio.run(run())
     assert unit.status.fan_speed is old
@@ -412,7 +403,7 @@ def test_fan_direction_command_is_kept_too(fake_client):
 
     async def run():
         await unit.async_set(fan_direct=new)
-        await _poll(unit, fake_client, CACHE_WRITE + 1)
+        await _poll(unit, fake_client, 36)
 
     asyncio.run(run())
     assert unit.status.fan_direct is new
@@ -426,7 +417,7 @@ def test_other_commands_do_not_end_or_extend_the_wait_for_the_fan(fake_client):
         await unit.async_set(fan_speed=D3netFanSpeed.High)
         await _poll(unit, fake_client, 30)
         await unit.async_set(temp_setpoint=22)
-        await _poll(unit, fake_client, CACHE_WRITE + 1, temp_setpoint=22)
+        await _poll(unit, fake_client, 36, temp_setpoint=22)
         assert unit.status.fan_speed is D3netFanSpeed.High
         await _poll(unit, fake_client, 10, temp_setpoint=22)
         assert unit.status.fan_speed is old
@@ -443,7 +434,7 @@ def test_other_commands_do_not_hold_the_fan(fake_client):
         await _poll(
             unit,
             fake_client,
-            CACHE_WRITE + 1,
+            5,
             temp_setpoint=22,
             fan_speed=D3netFanSpeed.High,
         )
@@ -464,3 +455,162 @@ def test_failed_fan_command_is_not_kept(fake_client):
 
     asyncio.run(unit.async_update())
     assert unit.status.fan_speed is old
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("power", False),
+        ("operating_mode", D3netOperationMode.HEAT),
+        ("temp_setpoint", 21),
+        ("fan_speed", D3netFanSpeed.High),
+    ],
+)
+def test_any_command_is_kept_until_the_unit_reports_it(fake_client, name, value):
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+    old = getattr(unit.status, name)
+
+    async def run():
+        await unit.async_set(**{name: value})
+        await _poll(unit, fake_client, 40)
+        assert getattr(unit.status, name) == value
+        assert len(fake_client.writes) == 1
+
+        await _poll(unit, fake_client, 1, **{name: value})
+        await _poll(unit, fake_client, 1)
+        assert getattr(unit.status, name) == old
+
+    asyncio.run(run())
+
+
+def test_ventilation_rate_command_is_kept(fake_client):
+    """It is in the same bits as the fan speed of other units."""
+    status = UnitStatus(regs(STATUS_ON))
+    status.operating_mode = D3netOperationMode.VENT
+    status.ventilation_rate = D3netVentilationRate.LOW
+    fake_client.set_input(2000, list(status._registers))
+    fake_client.set_holding(2000, regs(HOLDING_ON))
+    unit = D3netUnit(D3netGateway(fake_client), 0, UnitCapability([0, 0, 0]), status)
+
+    async def run():
+        await unit.async_set(ventilation_rate=D3netVentilationRate.HIGH)
+        await unit.async_update()
+
+    asyncio.run(run())
+    held = UnitHolding([fake_client.holding[2000 + i] for i in range(3)])
+    assert unit.status.ventilation_rate is D3netVentilationRate.HIGH
+    assert held.ventilation_rate is D3netVentilationRate.HIGH
+
+
+def test_wall_change_shows_while_another_command_is_pending(fake_client):
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+
+    async def run():
+        await unit.async_set(fan_speed=D3netFanSpeed.High)
+        await _poll(unit, fake_client, 5, power=False)
+
+    asyncio.run(run())
+    assert unit.status.power is False
+    assert unit.status.fan_speed is D3netFanSpeed.High
+    assert _held_speed(fake_client) is D3netFanSpeed.High
+
+
+def test_old_state_is_not_taken_for_the_result_of_a_replaced_command(fake_client):
+    """Off and on again: still on is from before both, and off is yet to come."""
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+
+    async def run():
+        await unit.async_set(power=False)
+        await unit.async_set(power=True)
+        await _poll(unit, fake_client, 5)
+        await _poll(unit, fake_client, 10, power=False)
+
+    asyncio.run(run())
+    assert unit.status.power
+    assert fake_client.holding[2000] & 1
+
+
+@pytest.mark.parametrize(("filter_reset_time", "on"), [(10, True), (5, False)])
+def test_filter_reset_lasts_as_long_as_the_gateway_is_told(
+    fake_client, filter_reset_time, on
+):
+    unit = _unit(
+        fake_client, STATUS_ON, HOLDING_ON, filter_reset_time=filter_reset_time
+    )
+
+    async def run():
+        await unit.async_reset_filter()
+        await _poll(unit, fake_client, 7, temp_setpoint=21)
+
+    asyncio.run(run())
+    assert unit.holding.filter_reset is on
+    # The state is read all the same
+    assert unit.status.temp_setpoint == 21
+
+
+def test_command_after_a_wall_change_during_a_filter_reset(fake_client):
+    """Polls don't copy the change then, so the command has to do it first.
+
+    Otherwise the holding register already has on, and the command is ignored.
+    """
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+
+    async def run():
+        await unit.async_reset_filter()
+        await _poll(unit, fake_client, 5, power=False)
+        fake_client.writes.clear()
+        await unit.async_set(power=True)
+
+    asyncio.run(run())
+    powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
+    assert powers == [False, True]
+
+
+def _outcomes(caplog) -> list[tuple[str, str]]:
+    """Level and text of the messages about the result of a command."""
+    return [
+        (record.levelname, record.getMessage())
+        for record in caplog.records
+        if record.getMessage().startswith(("Verified", "Timeout"))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("reported", "level", "message"),
+    [
+        (23, "DEBUG", "Verified 00 temp_setpoint"),
+        (22, "WARNING", "Timeout 00 temp_setpoint"),
+    ],
+)
+def test_repeated_command_is_checked_when_the_time_is_up(
+    fake_client, caplog, reported, level, message
+):
+    """Against the last value, and not before, whatever the unit reports."""
+    caplog.set_level("DEBUG")
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+
+    async def run():
+        await unit.async_set(temp_setpoint=22)
+        await unit.async_set(temp_setpoint=23)
+        await _poll(unit, fake_client, 5, temp_setpoint=reported)
+        assert unit.status.temp_setpoint == 23
+        assert not _outcomes(caplog)
+        await _poll(unit, fake_client, REPORT_TIMEOUT, temp_setpoint=reported)
+
+    asyncio.run(run())
+    assert unit.status.temp_setpoint == reported
+    [(logged, text)] = _outcomes(caplog)
+    assert logged == level
+    assert text.startswith(message)
+
+
+def test_single_command_is_verified_when_it_is_reported(fake_client, caplog):
+    caplog.set_level("DEBUG")
+    unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
+
+    async def run():
+        await unit.async_set(temp_setpoint=22)
+        await _poll(unit, fake_client, 5, temp_setpoint=22)
+
+    asyncio.run(run())
+    assert [level for level, _ in _outcomes(caplog)] == ["DEBUG"]

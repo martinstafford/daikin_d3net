@@ -73,12 +73,14 @@
                 "title": "Daikin options",
                 "data": {
                     "scan_interval": "Polling interval",
-                    "cache_write": "Delay after a command",
+                    "report_timeout": "Time limit for a command to show",
+                    "filter_reset_time": "Filter reset duration",
                     "update_timeout": "Poll time limit"
                 },
                 "data_description": {
                     "scan_interval": "How often to read the state of the units. A longer interval means less traffic on the gateway, but changes made elsewhere take longer to show up.",
-                    "cache_write": "How long to wait after changing a unit before reading its state again. Changes made elsewhere in that time don't show up, and can be overwritten. If it is too short, the unit can go back to its previous settings, as some changes, such as the fan speed, take a while to propagate back to the gateway.",
+                    "report_timeout": "How long a unit has to report a change you make. Until then the new setting is shown, and a change to the same setting made elsewhere may not show up. If it is too short, the unit can go back to its previous settings, as some changes, such as the fan speed, can take about a minute to reach the gateway.",
+                    "filter_reset_time": "How long a filter reset is left on. Raise it if the filter warning stays on after a reset. Another command to the unit ends the reset early.",
                     "update_timeout": "How long reading all the units may take before they are shown as unavailable. Raise it if there are many units or the gateway is slow, and the log says that polling timed out."
                 }
             }

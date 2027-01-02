@@ -114,7 +114,8 @@ To change the gateway address, port, slave ID or protocol later, open the integr
 These can be changed with Configure on the same page:
 
 - **Polling interval** is how often the units are read, every 10 seconds by default.
-- **Delay after a command** is how long a unit isn't read after you change it, 35 seconds by default. Changes made at a wall controller in that time don't show up, and your next command can overwrite them. If it is too short, the unit can go back to its previous settings. How low it can safely go hasn't been tested, so after lowering it, check that a change of fan speed stays.
+- **Time limit for a command to show** is how long a unit has to report a change you make, 75 seconds by default. Until then the new setting is shown, and a change to the same setting at a wall controller may not show up. Your next command can overwrite it. If it is too short, the unit can go back to its previous settings, as the fan speed can take about a minute to be reported. How low it can safely go hasn't been tested, so after lowering it, check that a change of fan speed stays.
+- **Filter reset duration** is how long Filter Reset is left on, 30 seconds by default. It ends at the first poll after that. Raise it if Filter Warning stays on after a reset. The resets that are known to have worked were on for about 42 seconds, and shorter ones haven't been tested. Another command to the unit ends the reset early.
 - **Poll time limit** is how long reading every unit may take, 30 seconds by default. Raise it if you have many units or a slow gateway, and the log says that polling timed out.
 
 When reporting a problem, please attach the file from Download diagnostics in the entry's menu. It contains the settings and the registers of each unit, with the gateway address removed.

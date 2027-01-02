@@ -73,12 +73,14 @@
                 "title": "Daikin-Optionen",
                 "data": {
                     "scan_interval": "Abfrageintervall",
-                    "cache_write": "Wartezeit nach einem Befehl",
+                    "report_timeout": "Zeitlimit für die Rückmeldung eines Befehls",
+                    "filter_reset_time": "Dauer der Filterrücksetzung",
                     "update_timeout": "Zeitlimit für die Abfrage"
                 },
                 "data_description": {
                     "scan_interval": "Wie oft der Zustand der Geräte gelesen wird. Ein längeres Intervall entlastet das Gateway, aber anderswo vorgenommene Änderungen werden später angezeigt.",
-                    "cache_write": "Wie lange nach dem Ändern eines Geräts gewartet wird, bevor sein Zustand wieder gelesen wird. In dieser Zeit anderswo vorgenommene Änderungen werden nicht angezeigt und können überschrieben werden. Ist sie zu kurz, kann das Gerät zu seinen vorherigen Einstellungen zurückkehren, da manche Änderungen, etwa die Lüfterstufe, erst nach einer Weile beim Gateway ankommen.",
+                    "report_timeout": "Wie lange ein Gerät Zeit hat, eine Änderung zurückzumelden. Bis dahin wird die neue Einstellung angezeigt, und eine anderswo vorgenommene Änderung derselben Einstellung erscheint möglicherweise nicht. Ist sie zu kurz, kann das Gerät zu seinen vorherigen Einstellungen zurückkehren, da manche Änderungen, etwa die Lüfterstufe, erst nach etwa einer Minute beim Gateway ankommen können.",
+                    "filter_reset_time": "Wie lange die Filterrücksetzung eingeschaltet bleibt. Erhöhen Sie den Wert, wenn die Filterwarnung nach dem Zurücksetzen bestehen bleibt. Ein weiterer Befehl an das Gerät beendet das Zurücksetzen vorzeitig.",
                     "update_timeout": "Wie lange das Lesen aller Geräte dauern darf, bevor sie als nicht verfügbar angezeigt werden. Erhöhen Sie den Wert, wenn es viele Geräte gibt oder das Gateway langsam ist und im Protokoll steht, dass die Abfrage das Zeitlimit überschritten hat."
                 }
             }
