@@ -14,6 +14,18 @@
           - name: Check out repository
             uses: actions/checkout@v4
     
+          - name: Set the version from the tag
+            env:
+              TAG: ${{ github.ref_name }}
+            run: |
+              if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.?[0-9]+)?$ ]]; then
+                echo "::error::Release tag '$TAG' isn't a version like v1.11.0"
+                exit 1
+              fi
+              cd ./custom_components/daikin_d3net
+              jq --arg version "${TAG#v}" '.version = $version' manifest.json > manifest.tmp
+              mv manifest.tmp manifest.json
+    
           - name: Create zip
             run: |
               cd ./custom_components/daikin_d3net

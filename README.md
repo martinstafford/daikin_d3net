@@ -42,6 +42,10 @@ pip install -r requirements_test.txt
 pytest
 ```
 
+### Releasing
+
+Publish a GitHub release with a new tag like `v1.11.0`. The release workflow sets the version in `manifest.json` from the tag and attaches the zip that HACS installs. There's no need to change the version by hand.
+
 ## Screens
 
 ![Integration](/images/integration.png)
