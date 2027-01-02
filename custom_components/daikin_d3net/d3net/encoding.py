@@ -373,6 +373,22 @@ class UnitExtraCapability(InputBase):
         """Lowest and highest leaving water setpoint for heating."""
         return self._decode_sint(32, 8), self._decode_sint(40, 8)
 
+    @property
+    def settable(self) -> list[str]:
+        """Names of the properties that a unit with these capabilities can set."""
+        properties = []
+        if self.leaving_water_capable:
+            # A unit that only heats or only cools has no limits for the other
+            for name in ("heating_water", "cooling_water"):
+                low, high = getattr(self, f"{name}_limits")
+                if low < high:
+                    properties.append(f"{name}_setpoint")
+        if self.low_noise_capable:
+            properties.append("low_noise")
+        if self.reheat_capable:
+            properties += ["reheat", "storage_setpoint"]
+        return properties
+
 
 class _UnitControl:
     """The fields that the status and holding registers have in common."""
@@ -484,6 +500,11 @@ class UnitStatus(_UnitControl, InputBase):
     def thermo(self) -> bool:
         """Thermo Status."""
         return self._decode_bit(7)
+
+    @property
+    def demand(self) -> bool:
+        """Whether the unit is calling for heating or cooling."""
+        return self.power and self.thermo
 
     @property
     def filter_warning(self) -> bool:

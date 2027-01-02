@@ -285,9 +285,7 @@ class D3netGateway:
                     _LOGGER.debug("No extra capabilities: %s", ex)
                 for unit in units:
                     capability = capabilities.get(unit.index)
-                    if unit.is_ventilation or (
-                        capability and D3netUnitExtras.supported(capability)
-                    ):
+                    if unit.is_ventilation or (capability and capability.settable):
                         status = await self.async_read(UnitExtraStatus, unit.index)
                         unit.add_extras(capability, status)
         except IllegalDataAddressError as ex:
@@ -508,28 +506,12 @@ class D3netUnitExtras(D3netRegisters[UnitExtraStatus, UnitExtraHolding]):
     ) -> None:
         """Initialize. Only a ventilation unit has no capabilities."""
         if capabilities:
-            properties = self.supported(capabilities)
+            properties = capabilities.settable
         else:
             # There is no capability for this, but a unit with it always has a mode
             properties = ["ventilation_mode"] if status.ventilation_mode else []
         super().__init__(gateway, index, status, properties)
         self._capabilities = capabilities
-
-    @staticmethod
-    def supported(capabilities: UnitExtraCapability) -> list[str]:
-        """Names of the properties that a unit with these capabilities has."""
-        properties = []
-        if capabilities.leaving_water_capable:
-            # A unit that only heats or only cools has no limits for the other
-            for name in ("heating_water", "cooling_water"):
-                low, high = getattr(capabilities, f"{name}_limits")
-                if low < high:
-                    properties.append(f"{name}_setpoint")
-        if capabilities.low_noise_capable:
-            properties.append("low_noise")
-        if capabilities.reheat_capable:
-            properties += ["reheat", "storage_setpoint"]
-        return properties
 
     @property
     def capabilities(self) -> UnitExtraCapability | None:
@@ -590,11 +572,6 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
     def communicating(self) -> bool:
         """Whether the adapter is in contact with the unit."""
         return self._gateway.communicating(self._index)
-
-    @property
-    def demand(self) -> bool:
-        """Whether the unit is calling for heating or cooling."""
-        return self._status.power and self._status.thermo
 
     @property
     def errors(self) -> UnitError | None:

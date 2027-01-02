@@ -70,7 +70,7 @@ It is 2026.11.0 because Climate needs `ClimateServiceArgument` and the `native_`
 ### Add an entity to units
 
 1. If the register isn't decoded yet, add a property to its class in `encoding.py`, with the document and page. Add a setter on the class that the status and holding registers share if it can be changed.
-2. If it can be changed, add its name to `properties`, in `D3netUnit.__init__` or `D3netUnitExtras.supported`, only for units that have it.
+2. If it can be changed, add its name to `properties`, in `D3netUnit.__init__` or `UnitExtraCapability.settable`, only for units that have it.
 3. Add a description to the list in the platform.
 4. Add the icon to `ENTITY_ICONS`, and the name to all six translations, under the slug of its English name.
 5. Add it to the README and to `test_extra_entities.py` or `test_entities.py`.
