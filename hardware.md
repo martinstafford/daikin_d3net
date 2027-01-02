@@ -31,17 +31,17 @@ Refer to the installation manual for verification:
 
 ![DTA116A51 DS1 DS2](./images/DTA116A51-DS1-2.png)
 
-### 2. Configuration of DIII-Net Addresses
+## 2. Configuration of DIII-Net Addresses
 Each indoor unit (head unit) must have a unique DIII-Net address. This allows the DTA board to send commands to each unit individually.
 
 **Address Format:** `X-YY`
-- **(First Code):** Must be a single digit from `1` to `4`
+- **X (First Code):** Must be a single digit from `1` to `4`
 - **YY (Second Code / Unit Number):** Can be `00` to `15`.
-- **Example Addresses:** `1-00`, `1-01`, `2-12` `4-15`, etc.
+- **Example Addresses:** `1-00`, `1-01`, `2-12`, `4-15`, etc.
 
 This process involves two stages and must be followed strictly in order.
 
-#### Stage 1: Field Settings Configuration
+### Stage 1: Field Settings Configuration
 Repeat these steps for **each** indoor unit using its respective Daikin remote:
 
 1.  **Enter Field Setting Mode:** Use the Daikin remote connected to the unit.
@@ -66,7 +66,7 @@ Repeat these steps for **each** indoor unit using its respective Daikin remote:
 
     ![Enabling DTA Control](./images/field-settings-table.png)
 
-#### Stage 2: System Power Cycle
+### Stage 2: System Power Cycle
 Once all units are configured, you must reset the system to initialize communication:
 
 1.  **Turn OFF** all air conditioning switches at your home’s electrical switchboard.
@@ -75,17 +75,17 @@ Once all units are configured, you must reset the system to initialize communica
 4.  **Turn ON** all switches at the electrical switchboard.
 5.  **WAIT:** Wait another **5 minutes** for the DTA to establish communication with all units.
 
-### 3.A Modbus TCP -> Modbus RTU Gateway
+## 3.A Modbus TCP -> Modbus RTU Gateway
 
-If your Gatreway provides "Modbus RTU" this is one equipment option:
+If your gateway provides "Modbus RTU", this is one equipment option:
 
-To communicate with the DTA116A51 I have used a [Waveshare RS232/485 TO WIFI POE ETH (B)](https://www.waveshare.com/wiki/RS232/485_TO_WIFI_POE_ETH_(B)) interface which provides a Wifi or Ethernet Modbus TCP gateway to the DTA116A51's RS485 interface.
+To communicate with the DTA116A51 I have used a [Waveshare RS232/485 TO WIFI POE ETH (B)](https://www.waveshare.com/wiki/RS232/485_TO_WIFI_POE_ETH_(B)) interface which provides a Wi-Fi or Ethernet Modbus TCP gateway to the DTA116A51's RS485 interface.
 
 The Waveshare interface must be configured in Modbus TCP<=>Modbus RTU mode.
 
 ![Waveshare mode](/images/waveshare.png)
 
-#### Mounting
+### Mounting
 
 I bought my DTA116A51 from AliExpress, probably used. It came with the power supply and some cables but no housing.
 
@@ -93,17 +93,17 @@ The DTA116A51, Waveshare and power supply are mounted in a case near one of the 
 
 ![Hardware Mounting](/images/hardware.png)
 
-#### Wiring
+### Wiring
 
-Daikin documentation states that
+Daikin documentation states that:
 
 - the DTA116A51 should be connected to the outdoor unit on the outdoor F1F2 bus to minimise outages due to problems on the indoor bus.
 - the F1F2 bus should not branch, but should chain from device to device.
 
-As I have added the DTA116A51 to an existing installed system I wanted to avoid changing the system's wiring configuration. I found that I could piggyback attach the DTA116A51 to an existing indoor unit's F1F2 connection on the indoor F1F2 bus, branching it on a short cable, and the gateway and system have been performing reliably for a number of months.
+As I have added the DTA116A51 to an existing installed system, I wanted to avoid changing the system's wiring configuration. I found that I could piggyback the DTA116A51 onto an existing indoor unit's F1F2 connection on the indoor F1F2 bus, branching it on a short cable, and the gateway and system have been performing reliably for a number of months.
 
-### 3.B Modbus RTU -> Modbus RTU over TCP Gateway
-If your Gatreway provides "Modbus RTU over TCP" (encapsulated RTU) this is one equipment option.  
+## 3.B Modbus RTU -> Modbus RTU over TCP Gateway
+If your gateway provides "Modbus RTU over TCP" (encapsulated RTU), this is one equipment option:
 
 ⇒ Moxa NPort 5150A. It echoes serial data over a TCP connection.
 
