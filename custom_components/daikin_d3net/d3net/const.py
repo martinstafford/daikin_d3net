@@ -67,6 +67,21 @@ class D3netCoolHeatMaster(Enum):
     MASTER = 2
 
 
+class D3netVentilationMode(Enum):
+    """Operation mode of a ventilation unit."""
+
+    AUTO = 1
+    ENERGY_RECOVERY = 2
+    BYPASS = 3
+
+
+class D3netVentilationRate(Enum):
+    """Ventilation rate of a ventilation unit."""
+
+    LOW = 1
+    HIGH = 2
+
+
 class D3netRegisterType(Enum):
     """Type of Modbus resgister."""
 

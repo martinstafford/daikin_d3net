@@ -61,6 +61,15 @@ UNIT_STATUS = (
 )
 
 
+# Only for units that heat stored hot water
+HOT_WATER = D3netUnitStatusDescription(
+    key="storage_requested",
+    name="Hot Water Requested",
+    icon="mdi:water-sync",
+    value=lambda unit: unit.extras.status.storage_requested,
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -76,6 +85,11 @@ async def async_setup_entry(
         entities.append(D3netBinarySensorFilter(coordinator, unit))
         entities.append(D3netBinarySensorProblem(coordinator, unit))
         entities.append(D3netBinarySensorCommunication(coordinator, unit))
+        if unit.supports("reheat"):
+            entities.append(D3netBinarySensorStatus(coordinator, unit, HOT_WATER))
+        if unit.is_ventilation:
+            # Doesn't report the rest
+            continue
         entities.append(D3netBinarySensorForcedOff(coordinator, unit))
         entities.extend(
             D3netBinarySensorStatus(coordinator, unit, description)

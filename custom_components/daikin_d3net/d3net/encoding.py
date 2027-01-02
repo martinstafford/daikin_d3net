@@ -11,6 +11,8 @@ from .const import (
     D3netFanSpeedCapability,
     D3netOperationMode,
     D3netRegisterType,
+    D3netVentilationMode,
+    D3netVentilationRate,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -21,6 +23,8 @@ class InputBase:
 
     ADDRESS = None
     COUNT = None
+    # Registers from one unit to the next, when it isn't COUNT
+    STEP = None
     TYPE = D3netRegisterType.Input
 
     def __init__(self, registers: list[int]) -> None:
@@ -37,6 +41,11 @@ class InputBase:
         self._registers = registers
         self._dirty = False
         self._timeRead = time.perf_counter()
+
+    @classmethod
+    def address(cls, index: int) -> int:
+        """Address of the first register of a unit."""
+        return cls.ADDRESS + index * (cls.STEP or cls.COUNT)
 
     def _bit(self, bit: int, value: bool | None = None):
         """Base bit manipulation of the register array"""
@@ -244,6 +253,20 @@ class UnitCapability(InputBase):
         return D3netFanSpeedCapability(self._decode_uint(12, 3))
 
     @property
+    def may_have_extras(self) -> bool:
+        """Whether the unit could have any of UnitExtraCapability.
+
+        The units that do (hydrobox, heating and applied) only heat and cool.
+        One with fan control, or a fan or dry mode, is an ordinary indoor unit.
+        """
+        return not (
+            self.fan_speed_capable
+            or self.fan_direct_capable
+            or self.fan_mode_capable
+            or self.dry_mode_capable
+        )
+
+    @property
     def cool_setpoint_upperlimit(self) -> int:
         """Upper Limit of COOL temperature setpoint."""
         return self._decode_sint(16, 8)
@@ -276,6 +299,45 @@ class UnitCapability(InputBase):
         if not self.cool_mode_capable or mode == D3netOperationMode.HEAT:
             return heat
         return min(cool[0], heat[0]), max(cool[1], heat[1])
+
+
+class UnitExtraCapability(InputBase):
+    """Decode the capabilities of water heating and other specialised units.
+
+    The registers from here on that are called extra are in the EKMBDXB design
+    guide (4P642495-1A). Ordinary indoor units don't use them.
+    """
+
+    ADDRESS = 1400
+    COUNT = 3
+    STEP = 4
+
+    @property
+    def leaving_water_capable(self) -> bool:
+        """Does the unit have leaving water setpoints."""
+        return self._decode_bit(1)
+
+    @property
+    def low_noise_capable(self) -> bool:
+        """Is the unit capable of low noise operation."""
+        return self._decode_bit(2)
+
+    @property
+    def reheat_capable(self) -> bool:
+        """Is the unit capable of reheating stored hot water."""
+        return self._decode_bit(5)
+
+    # The limits are the other way round from the ones in UnitCapability
+
+    @property
+    def cooling_water_limits(self) -> tuple[int, int]:
+        """Lowest and highest leaving water setpoint for cooling."""
+        return self._decode_sint(16, 8), self._decode_sint(24, 8)
+
+    @property
+    def heating_water_limits(self) -> tuple[int, int]:
+        """Lowest and highest leaving water setpoint for heating."""
+        return self._decode_sint(32, 8), self._decode_sint(40, 8)
 
 
 class UnitStatus(InputBase):
@@ -338,6 +400,20 @@ class UnitStatus(InputBase):
     def fan_speed(self, speed: D3netFanSpeed):
         """Set the fan speed."""
         self._encode_uint(12, 3, speed.value)
+
+    @property
+    def ventilation_rate(self) -> D3netVentilationRate | None:
+        """Ventilation rate, in place of the fan speed, or None without one."""
+        value = self._decode_uint(12, 3)
+        if not value:
+            return None
+        return D3netVentilationRate.HIGH if value > 3 else D3netVentilationRate.LOW
+
+    @ventilation_rate.setter
+    def ventilation_rate(self, rate: D3netVentilationRate | None):
+        """Set the ventilation rate. Low is 3 here, but 2 in UnitHolding."""
+        values = {D3netVentilationRate.LOW: 3, D3netVentilationRate.HIGH: 7}
+        self._encode_uint(12, 3, values.get(rate, 0))
 
     @property
     def operating_mode(self):
@@ -492,6 +568,20 @@ class UnitHolding(HoldingBase):
         self._encode_uint(4, 4, 6 if enabled else 0)
 
     @property
+    def ventilation_rate(self) -> D3netVentilationRate | None:
+        """Ventilation rate, in place of the fan speed, or None without one."""
+        value = self._decode_uint(12, 3)
+        if not value:
+            return None
+        return D3netVentilationRate.HIGH if value > 2 else D3netVentilationRate.LOW
+
+    @ventilation_rate.setter
+    def ventilation_rate(self, rate: D3netVentilationRate | None):
+        """Set the ventilation rate. Low is 2 here, but 3 in UnitStatus."""
+        values = {D3netVentilationRate.LOW: 2, D3netVentilationRate.HIGH: 7}
+        self._encode_uint(12, 3, values.get(rate, 0))
+
+    @property
     def operating_mode(self):
         """Operation mode setting."""
         return D3netOperationMode(self._decode_uint(16, 4))
@@ -519,3 +609,87 @@ class UnitHolding(HoldingBase):
     def filter_reset(self, state: bool):
         """Reset the filter status."""
         self._encode_uint(20, 4, 15 if state else 0)
+
+
+class _UnitExtra:
+    """The fields that the extra status and holding registers have in common."""
+
+    @property
+    def heating_water_setpoint(self) -> float:
+        """Leaving water setpoint for heating."""
+        return self._decode_sint(0, 16) / 10
+
+    @heating_water_setpoint.setter
+    def heating_water_setpoint(self, setpoint: float):
+        """Set the leaving water setpoint for heating."""
+        self._encode_sint(0, 16, round(setpoint * 10))
+
+    @property
+    def cooling_water_setpoint(self) -> float:
+        """Leaving water setpoint for cooling."""
+        return self._decode_sint(16, 16) / 10
+
+    @cooling_water_setpoint.setter
+    def cooling_water_setpoint(self, setpoint: float):
+        """Set the leaving water setpoint for cooling."""
+        self._encode_sint(16, 16, round(setpoint * 10))
+
+    @property
+    def reheat(self) -> bool:
+        """Whether reheating stored hot water is on."""
+        return self._decode_bit(32)
+
+    @reheat.setter
+    def reheat(self, state: bool):
+        """Turn reheating stored hot water on or off."""
+        self._encode_bit(32, state)
+
+    @property
+    def low_noise(self) -> bool:
+        """Whether low noise operation is on."""
+        return self._decode_bit(34)
+
+    @low_noise.setter
+    def low_noise(self, state: bool):
+        """Turn low noise operation on or off."""
+        self._encode_bit(34, state)
+
+    @property
+    def storage_setpoint(self) -> int:
+        """Stored hot water setpoint, in whole degrees."""
+        return self._decode_sint(40, 8)
+
+    @storage_setpoint.setter
+    def storage_setpoint(self, setpoint: float):
+        """Set the stored hot water setpoint."""
+        self._encode_sint(40, 8, round(setpoint))
+
+    @property
+    def ventilation_mode(self) -> D3netVentilationMode | None:
+        """Ventilation operation mode, or None without one."""
+        value = self._decode_uint(54, 2)
+        return D3netVentilationMode(value) if value else None
+
+    @ventilation_mode.setter
+    def ventilation_mode(self, mode: D3netVentilationMode | None):
+        """Set the ventilation operation mode."""
+        self._encode_uint(54, 2, mode.value if mode else 0)
+
+
+class UnitExtraStatus(_UnitExtra, InputBase):
+    """Decode the status of water heating, ventilation and other specialised units."""
+
+    ADDRESS = 2800
+    COUNT = 4
+
+    @property
+    def storage_requested(self) -> bool:
+        """Whether heating the stored hot water has been requested."""
+        return self._decode_bit(33)
+
+
+class UnitExtraHolding(_UnitExtra, HoldingBase):
+    """Decode the holding registers of the same units."""
+
+    ADDRESS = 2400
+    COUNT = 4

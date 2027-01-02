@@ -20,6 +20,9 @@ from .entity import D3netEntity, D3netSystemEntity
 
 _LOGGER = logging.getLogger(__name__)
 
+# State of a ventilation unit that is on
+VENTILATION = "Ventilation"
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -28,11 +31,12 @@ async def async_setup_entry(
     coordinator: D3netCoordinator = entry.runtime_data
     entities: list[SensorEntity] = [D3netSensorUnitsCalling(coordinator)]
     for unit in coordinator.gateway.units:
-        entities.append(D3netSensorTemperature(coordinator, unit))
+        if not unit.is_ventilation:
+            entities.append(D3netSensorTemperature(coordinator, unit))
+            entities.append(D3netSensorCoolHeatMaster(coordinator, unit))
         entities.append(D3netSensorState(coordinator, unit))
         entities.append(D3netSensorErrorCode(coordinator, unit))
         entities.append(D3netSensorErrorDescription(coordinator, unit))
-        entities.append(D3netSensorCoolHeatMaster(coordinator, unit))
     async_add_entities(entities)
 
 
@@ -61,7 +65,9 @@ class D3netSensorState(D3netEntity, SensorEntity):
         """Initialize custom properties for this sensor."""
         super().__init__(coordinator, unit)
         self._attr_device_class = SensorDeviceClass.ENUM
-        self._attr_options = [MODE_HA_TEXT[name] for name in MODE_HA_TEXT]
+        self._attr_options = (
+            [VENTILATION] if unit.is_ventilation else list(MODE_HA_TEXT.values())
+        )
         self._attr_options.append("Off")
         self._attr_name = self._unit_name + " State"
         self._attr_unique_id = self._attr_name
@@ -69,11 +75,11 @@ class D3netSensorState(D3netEntity, SensorEntity):
     @property
     def native_value(self) -> str:
         """Current operating mode."""
-        return (
-            MODE_HA_TEXT[MODE_DAIKIN_HA[self._unit.status.operating_mode]]
-            if self._unit.status.power
-            else "Off"
-        )
+        if not self._unit.status.power:
+            return "Off"
+        if self._unit.is_ventilation:
+            return VENTILATION
+        return MODE_HA_TEXT[MODE_DAIKIN_HA[self._unit.status.operating_mode]]
 
     @property
     def icon(self) -> str:

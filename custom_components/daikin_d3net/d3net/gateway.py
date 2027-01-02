@@ -10,13 +10,16 @@ from pymodbus.client import ModbusBaseClient
 from pymodbus.exceptions import ModbusException
 
 # from pymodbus.pdu import ModbusResponse
-from .const import D3netRegisterType
+from .const import D3netOperationMode, D3netRegisterType
 from .encoding import (
     HoldingBase,
     InputBase,
     SystemStatus,
     UnitCapability,
     UnitError,
+    UnitExtraCapability,
+    UnitExtraHolding,
+    UnitExtraStatus,
     UnitHolding,
     UnitStatus,
 )
@@ -39,8 +42,12 @@ CACHE_ERROR = 60
 # poll for that long *per unit* - minutes on a large install. Capping the whole
 # poll keeps entity availability responsive.
 UPDATE_TIMEOUT = 30
-# Seconds allowed for unit discovery, which reads two registers per connected unit.
+# Seconds allowed for unit discovery, which makes two reads per connected unit,
+# and up to two more for the ones that could be specialised.
 SETUP_TIMEOUT = 90
+# Seconds of that allowed for finding what specialised units support. An adapter
+# that doesn't have those registers might not answer, which mustn't stop setup.
+EXTRAS_TIMEOUT = 30
 # Minimum seconds between writes to the same unit's holding registers.
 # The DTA116A51 spec (CB13A033 p31) requires writes to the same register to be
 # at least 0.5 s apart. The interface only sends a command when a holding value
@@ -51,8 +58,14 @@ WRITE_INTERVAL = 1.0
 # up. The DTA116A51 does this now and then, and answers the same read properly
 # when it is sent again. 0 disables repeats. Repeats count towards UPDATE_TIMEOUT.
 READ_RETRIES = 1
+# Modbus exception code for a register that the adapter doesn't have
+ILLEGAL_DATA_ADDRESS = 2
 # Seconds to wait before each repeat.
 READ_RETRY_DELAY = 0.5
+
+
+class UnsupportedRegisterError(ConnectionError):
+    """The adapter doesn't have the registers that were read."""
 
 
 def format_unit_id(index: int) -> str:
@@ -248,6 +261,7 @@ class D3netGateway:
                 status: UnitStatus = await self._async_read(UnitStatus, index)
                 unit = D3netUnit(self, index, capabilities, status)
                 self._units.append(unit)
+            await self._async_discover_extras()
 
             # Logged once discovery has succeeded, so that failed attempts
             # don't repeat it.
@@ -263,12 +277,54 @@ class D3netGateway:
             else:
                 _LOGGER.warning("Discovered no usable units on the Daikin gateway")
 
+    async def _async_discover_extras(self):
+        """Find what specialised units support. Must already hold the lock.
+
+        A failure only leaves out what hasn't been found by then. Ordinary units
+        don't need these registers, and not every adapter may have them.
+        """
+        capabilities: dict[int, UnitExtraCapability] = {}
+        try:
+            async with asyncio.timeout(EXTRAS_TIMEOUT):
+                try:
+                    for unit in self._units:
+                        # Ventilation units don't report any capabilities
+                        if (
+                            unit.capabilities.may_have_extras
+                            and not unit.is_ventilation
+                        ):
+                            capabilities[unit.index] = await self._async_read(
+                                UnitExtraCapability, unit.index
+                            )
+                except UnsupportedRegisterError as ex:
+                    _LOGGER.debug("No extra capabilities: %s", ex)
+                for unit in self._units:
+                    capability = capabilities.get(unit.index)
+                    if unit.is_ventilation or (
+                        capability and D3netUnitExtras.supported(capability)
+                    ):
+                        status = await self._async_read(UnitExtraStatus, unit.index)
+                        unit.add_extras(capability, status)
+        except UnsupportedRegisterError as ex:
+            _LOGGER.debug("No extra status: %s", ex)
+        except (ConnectionError, TimeoutError) as ex:
+            # A timeout can leave a request unanswered
+            self._discard_client()
+            _LOGGER.warning(
+                "Could not check for ventilation, water heating and low noise "
+                "functions, so some may be missing until the integration is "
+                "reloaded: %s",
+                str(ex) or "timed out",
+            )
+
     async def async_update(self):
         """Update the system status, and the status and errors of all units."""
         self._system = await self.async_read(SystemStatus)
         units = [unit for unit in self._units if unit.communicating]
         for unit in units:
             await unit.async_update_status()
+            if unit.extras:
+                await unit.extras.async_update()
         await self._async_update_errors(units)
 
     async def _async_update_errors(self, units: list["D3netUnit"]):
@@ -299,7 +355,7 @@ class D3netGateway:
 
     async def _async_read(self, Decoder: type[InputBase], index: int = 0) -> InputBase:
         """Load registers and return a decode object. Must already hold the lock."""
-        address = Decoder.ADDRESS + index * Decoder.COUNT
+        address = Decoder.address(index)
         for read_retries in range(READ_RETRIES, -1, -1):
             await self._async_connect()
             await self._throttle_start()
@@ -324,7 +380,10 @@ class D3netGateway:
 
             if response.isError():
                 self._discard_client()
-                raise ConnectionError(
+                unsupported = (
+                    getattr(response, "exception_code", None) == ILLEGAL_DATA_ADDRESS
+                )
+                raise (UnsupportedRegisterError if unsupported else ConnectionError)(
                     f"Daikin Modbus read of address {address} returned an error: {response}"
                 )
 
@@ -373,7 +432,7 @@ class D3netGateway:
             async with self._lock:
                 await self._async_connect()
                 await self._throttle_start()
-                address = decode.ADDRESS + index * decode.COUNT
+                address = decode.address(index)
                 try:
                     response = await self._client.write_registers(
                         address=address,
@@ -394,6 +453,113 @@ class D3netGateway:
 
                 await self._throttle_end()
                 decode.written(timestamp)
+
+
+class D3netUnitExtras:
+    """What a specialised unit has beyond an ordinary indoor unit.
+
+    Each property is only in `properties` when the unit supports it.
+    """
+
+    def __init__(
+        self,
+        gateway: D3netGateway,
+        index: int,
+        capabilities: UnitExtraCapability | None,
+        status: UnitExtraStatus,
+    ) -> None:
+        """Initialize. Only a ventilation unit has no capabilities."""
+        self._gateway = gateway
+        self._index = index
+        self._capabilities = capabilities
+        self._status = status
+        self._holding: UnitExtraHolding | None = None
+        # Keeps a poll and commands from changing the holding registers together
+        self._lock = asyncio.Lock()
+        if capabilities:
+            self._properties = self.supported(capabilities)
+        else:
+            # There is no capability for this, but a unit with it always has a mode
+            self._properties = ["ventilation_mode"] if status.ventilation_mode else []
+
+    @staticmethod
+    def supported(capabilities: UnitExtraCapability) -> list[str]:
+        """Names of the properties that a unit with these capabilities has."""
+        properties = []
+        if capabilities.leaving_water_capable:
+            # A unit that only heats or only cools has no limits for the other
+            for name in ("heating_water", "cooling_water"):
+                low, high = getattr(capabilities, f"{name}_limits")
+                if low < high:
+                    properties.append(f"{name}_setpoint")
+        if capabilities.low_noise_capable:
+            properties.append("low_noise")
+        if capabilities.reheat_capable:
+            properties += ["reheat", "storage_setpoint"]
+        return properties
+
+    @property
+    def properties(self) -> list[str]:
+        """Names of the properties that the unit supports."""
+        return self._properties
+
+    @property
+    def capabilities(self) -> UnitExtraCapability | None:
+        """Capabilities object, or None for a ventilation unit."""
+        return self._capabilities
+
+    @property
+    def status(self) -> UnitExtraStatus:
+        """Status object."""
+        return self._status
+
+    @property
+    def holding(self) -> UnitExtraHolding | None:
+        """Holding registers as last read or written, or None if not read yet."""
+        return self._holding
+
+    async def async_update(self):
+        """Load the status, unless a command was just sent."""
+        async with self._lock:
+            if self._holding and self._holding.writeWithin(CACHE_WRITE):
+                return
+            self._status = await self._gateway.async_read(UnitExtraStatus, self._index)
+            try:
+                await self._async_sync_holding()
+            except ConnectionError as ex:
+                # The next poll or command tries again
+                _LOGGER.debug("Extra holding %02i sync failed: %s", self._index, ex)
+
+    async def async_set(self, name: str, value):
+        """Send a command to change a property."""
+        if name not in self._properties:
+            raise ValueError(f"The unit doesn't support {name}")
+        async with self._lock:
+            if self._holding is None:
+                await self._async_sync_holding()
+            setattr(self._holding, name, value)
+            await self._async_write()
+            setattr(self._status, name, value)
+
+    async def _async_sync_holding(self):
+        """Copy the status into the holding registers if they differ.
+
+        Only a change of them is sent to the unit. See D3netUnit.async_sync_holding.
+        """
+        if self._holding is None:
+            self._holding = await self._gateway.async_read(
+                UnitExtraHolding, self._index
+            )
+        self._holding.sync(self._status, self._properties)
+        await self._async_write(timestamp=False)
+
+    async def _async_write(self, timestamp: bool = True):
+        """Write the holding registers if they changed, or forget them on failure."""
+        try:
+            await self._gateway.async_write(self._holding, self._index, timestamp)
+        except ConnectionError:
+            self._holding = None
+            raise
 
 
 class D3netUnit:
@@ -423,6 +589,17 @@ class D3netUnit:
         self._errors: UnitError | None = None
         # The status bit when the errors were last read
         self._errors_normal_operation: bool | None = None
+        # Only ventilation units have this mode, and they have no other
+        self._is_ventilation = status.operating_mode == D3netOperationMode.VENT
+        self._has_ventilation_rate = (
+            self._is_ventilation and status.ventilation_rate is not None
+        )
+        self._extras: D3netUnitExtras | None = None
+        self._sync_properties = self.SYNC_PROPERTIES
+        if self._is_ventilation:
+            self._sync_properties = ["power"]
+            if self._has_ventilation_rate:
+                self._sync_properties.append("ventilation_rate")
 
     @property
     def index(self) -> int:
@@ -468,6 +645,33 @@ class D3netUnit:
     def errors(self) -> UnitError | None:
         """Error object for the unit, or None if not read yet."""
         return self._errors
+
+    @property
+    def is_ventilation(self) -> bool:
+        """Whether this is a ventilation unit, which doesn't heat or cool."""
+        return self._is_ventilation
+
+    @property
+    def has_ventilation_rate(self) -> bool:
+        """Whether this is a ventilation unit with a rate that can be changed."""
+        return self._has_ventilation_rate
+
+    @property
+    def extras(self) -> D3netUnitExtras | None:
+        """What a specialised unit has beyond others, or None without any."""
+        return self._extras
+
+    def add_extras(
+        self, capabilities: UnitExtraCapability | None, status: UnitExtraStatus
+    ):
+        """Add what discovery found, if the unit supports any of it."""
+        extras = D3netUnitExtras(self._gateway, self._index, capabilities, status)
+        if extras.properties:
+            self._extras = extras
+
+    def supports(self, name: str) -> bool:
+        """Whether the unit has a property of D3netUnitExtras."""
+        return self._extras is not None and name in self._extras.properties
 
     def filter_reset(self):
         """Reset the filter status."""
@@ -521,13 +725,13 @@ class D3netUnit:
                 # Read once. After that only this integration writes them.
                 self._holding = await self._gateway.async_read(UnitHolding, self._index)
             if self._holding.dirty or not self._holding.differs(
-                self._status, self.SYNC_PROPERTIES
+                self._status, self._sync_properties
             ):
                 return
             _LOGGER.debug(
                 "Holding %02i out of sync with status, syncing", self._index
             )
-            self._holding.sync(self._status, self.SYNC_PROPERTIES)
+            self._holding.sync(self._status, self._sync_properties)
             # This copies the unit's own state, so status won't lag behind it:
             # don't start the read-after-write delay.
             await self._gateway.async_write(
@@ -550,7 +754,7 @@ class D3netUnit:
             and not self._holding.writeDelay(WRITE_INTERVAL)
         ):
             self._holding = await self._gateway.async_read(UnitHolding, self._index)
-            self._holding.sync(self._status, self.SYNC_PROPERTIES)
+            self._holding.sync(self._status, self._sync_properties)
             if self._holding.dirty:
                 # The holding registers are out of sync with status, so update them before making changes.
                 # This is the whole point of doing a Prepare.
@@ -568,7 +772,7 @@ class D3netUnit:
     async def async_write_commit(self):
         """Write any dirty holding registers."""
         # Copy the updated status registers into the holding registers
-        self._holding.sync(self._status, self.SYNC_PROPERTIES)
+        self._holding.sync(self._status, self._sync_properties)
         # They'll only write if there was something made dirty
         await self._gateway.async_write(self._holding, self._index)
 
