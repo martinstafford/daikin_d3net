@@ -57,12 +57,18 @@ DEFAULT_UPDATE_INTERVAL = 10
 MIN_UPDATE_INTERVAL = 5
 MAX_UPDATE_INTERVAL = 300
 
-# Seconds that polls skip a unit for after a command. The default is CACHE_WRITE.
-# If it is shorter than the unit takes to report the result, the next poll undoes
-# the command. The lowest value is a guess, and hasn't been tested on real units.
-CONF_CACHE_WRITE = "cache_write"
-MIN_CACHE_WRITE = 15
-MAX_CACHE_WRITE = 120
+# Seconds that a unit has to report a command. The default is REPORT_TIMEOUT.
+# If it takes longer, the next poll undoes the command. The lowest value is a
+# guess, and hasn't been tested on real units.
+CONF_REPORT_TIMEOUT = "report_timeout"
+MIN_REPORT_TIMEOUT = 15
+MAX_REPORT_TIMEOUT = 120
+
+# Seconds that a filter reset is left on for. The default is FILTER_RESET_TIME.
+# Resets shorter than about 42 seconds haven't been tested on real units.
+CONF_FILTER_RESET_TIME = "filter_reset_time"
+MIN_FILTER_RESET_TIME = 5
+MAX_FILTER_RESET_TIME = 120
 
 # Seconds allowed for a complete poll of every unit. Without it a gateway that
 # accepts a connection and then never answers would stall a poll for a long time,

@@ -42,7 +42,7 @@ RTU over TCP is a serial connection with a `socket://` device. Its parameters ha
 
 `D3netGateway.async_update` reads the system status, then each unit in contact: status, extras if it has any, and errors when they are due.
 
-After reading a unit's status it is **copied to the holding registers** if they differ (`_async_sync`). This is what makes the next command work; see [adapter.md](adapter.md#commands-only-act-on-a-change).
+After reading a unit's status it is **copied to the holding registers** if they differ (`_async_sync`), except during a filter reset. This is what makes the next command work; see [adapter.md](adapter.md#commands-only-act-on-a-change).
 
 When a connected unit isn't known yet, the coordinator schedules a reload, which discovers it. A unit that was removed stays until the user reloads.
 
@@ -51,11 +51,11 @@ When a connected unit isn't known yet, the coordinator schedules a reload, which
 `unit.async_set(power=True, operating_mode=...)`:
 
 1. Takes the unit's lock, so that a poll can't replace the result with an older state.
-2. Makes sure the holding registers match the status.
+2. Makes sure the holding registers match the status, which also ends a filter reset.
 3. Copies the status, applies the changes, and writes the holding registers if they changed.
 4. Shows the new state at once, and every entity is updated.
 
-Polls then skip that unit's status for `gateway.cache_write` seconds (an option, `CACHE_WRITE` by default), as it still reports its old state. The fan can take longer, so after that a poll keeps the commanded fan speed and direction until the unit reports them, for up to `FAN_REPORT` seconds from the command. If a write fails the status stays as it was, and the holding registers are read again next time.
+The unit still reports its old state for a while. So polls keep each property that was changed as it was commanded, until the unit reports it, or for `gateway.report_timeout` seconds (an option, `REPORT_TIMEOUT` by default). Everything else the unit reports is used straight away. See [Waiting for a command to be reported](adapter.md#waiting-for-a-command-to-be-reported). If a write fails the status stays as it was, and the holding registers are read again next time.
 
 Change several properties in one `async_set` call, and not in several, so that it is one write.
 

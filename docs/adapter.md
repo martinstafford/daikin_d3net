@@ -51,11 +51,19 @@ Bits 4 to 7 of the first holding register must be 6 for the fan speed and direct
 
 Writing 15 to the field clears the filter sign, but [not if it is the only change](#filter-reset-needs-another-change-with-it). So setting `UnitHolding.filter_reset` also changes the heat/cool selector, in bits 8 and 9 of the same register, between 1 and 2.
 
-The reset has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` ends it in the next copy or command, which for a poll is after `gateway.cache_write` seconds, and that changes the selector back. Nothing has to be remembered, so this also works after a restart. A selector that was 0 ends up as 1.
+The reset has to go back to 0, or the sign never appears again. The command only turns it on. `UnitHolding.sync` ends it in the next copy or command, which for a poll is after `gateway.filter_reset_time` seconds (an option, `FILTER_RESET_TIME` by default), and that changes the selector back. Nothing has to be remembered, so this also works after a restart. A selector that was 0 ends up as 1.
 
 In auto mode the selector decides whether the setpoint is for heating or cooling (CB13A033 p26), so there the reset is refused. In other modes it doesn't matter, and we write it nowhere else.
 
 The warning and the reset have the same address and bits, but the warning is in an input register (32002) and the reset in a holding register (42002).
+
+### Waiting for a command to be reported
+
+Copying a status from before a command to the holding registers would undo the command. So `_keep_commands` puts commands that are still pending in each new status first. A property stops being pending when the unit reports its value, or after `gateway.report_timeout` seconds.
+
+A command that replaces a pending one for the same property always waits the full time, and the unit's value is only compared with the last one written then. After off and then on, a unit that reports on could still be in the state from before both, and report off next.
+
+Until it is reported, a change of the same property at the wall doesn't show. A command that the unit ignores shows as if it worked until the time is up.
 
 ### Modes
 
@@ -88,7 +96,7 @@ Only ordinary units have been tested on real hardware.
 - **Late responses.** An RTU response doesn't say what it answers. After a request that was given up on, the connection is dropped first, or the late response could be taken for another unit's.
 - **Normal operation bit.** The specification says it is off during an error, but units have been seen running well with it off. Only a *change* of it is used, to read errors early.
 - **Fan running bit.** It was off in registers captured from a unit that was cooling, so don't work out other states from it. See [Demand, Fan Running and Heater](#demand-fan-running-and-heater).
-- **Fan speed is slow to come back.** The adapter appears to update it only about once a minute, while power and the setpoint show much sooner. On a DTA116A51 on 2 January 2027 it took from 11 seconds to nearly a minute, so it can be later than `CACHE_WRITE`. Polls therefore keep a fan command until the unit reports it, for up to `FAN_REPORT` seconds. Only one unit was measured, and only its fan speed: the fan direction is assumed to be the same. Users can change `CACHE_WRITE` in the options. The lowest value allowed, `MIN_CACHE_WRITE`, is a guess.
+- **Fan speed is slow to come back.** The adapter appears to update it only about once a minute, while power and the setpoint show much sooner. On a DTA116A51 on 2 January 2027 it took from 11 seconds to nearly a minute, which `REPORT_TIMEOUT` has to be longer than. Only one unit was measured, and only its fan speed. Users can change it in the options. The lowest value allowed, `MIN_REPORT_TIMEOUT`, is a guess.
 - **Gateways that mix up clients.** Some network gateways send one connection the responses of another. Within one Home Assistant the connection is shared, and the connection test pauses polling (`async_paused`) where two could overlap. Nothing protects against a second Home Assistant, or another program, on the same gateway. It happened with a development copy: the log filled with unknown or unexpected responses, setup failed at times, and one unit was given another's fan speed, as the other's status was taken for its own and copied to its holding registers.
 
 ## Not confirmed on real hardware
@@ -109,10 +117,14 @@ This isn't in the documents. What the maintainer has tried:
 The code does the last one. It has worked on one unit, so these are still open:
 
 - Whether it works on a unit that is off, in another mode than Cool, or of another model.
-- Whether a shorter reset is enough. It is as short as `MIN_CACHE_WRITE` if the user chose that.
+- Whether a shorter reset is enough. With `FILTER_RESET_TIME` and the default polling interval it can be shorter than the ones above that worked. Users can choose one as short as `MIN_FILTER_RESET_TIME`.
 - Whether it works with the EKMBDXB. Its guide leaves the selector's bits undefined (4P642495-1A p34).
 
 For units that share a wall controller, DCM014A51 (pp24-25) says to send commands only to the group's designated unit, as others may not follow them. The maintainer's units each have their own.
+
+### Reading a unit right after a command
+
+Up to v2.1.5 polls skipped a unit for 35 seconds after a command. Now they read it and copy its status, apart from the pending properties. If a unit briefly reports something wrong in another property while it changes, that is sent back to it. This hasn't been seen, but only a simulated adapter has been tried. The debug log has how long each property took to be reported.
 
 ### Demand, Fan Running and Heater
 

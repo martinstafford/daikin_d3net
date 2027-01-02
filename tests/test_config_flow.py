@@ -28,7 +28,8 @@ from custom_components.daikin_d3net import (  # noqa: E402
 )
 from custom_components.daikin_d3net.const import (  # noqa: E402
     CONF_BAUDRATE,
-    CONF_CACHE_WRITE,
+    CONF_FILTER_RESET_TIME,
+    CONF_REPORT_TIMEOUT,
     CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
@@ -234,7 +235,8 @@ def test_options_change_the_timing(in_hass, clients):
     async def run(hass):
         entry = await add_entry(hass, "Daikin", OLD)
         assert entry.runtime_data.update_interval.total_seconds() == 10
-        assert entry.runtime_data.gateway.cache_write == 35
+        assert entry.runtime_data.gateway.report_timeout == 75
+        assert entry.runtime_data.gateway.filter_reset_time == 30
         before = registered(hass, entry)
 
         options = hass.config_entries.options
@@ -242,31 +244,40 @@ def test_options_change_the_timing(in_hass, clients):
         assert form["step_id"] == "init"
         for key, *wrong in (
             (CONF_SCAN_INTERVAL, 4, 301),
-            (CONF_CACHE_WRITE, 14, 121),
+            (CONF_REPORT_TIMEOUT, 14, 121),
+            (CONF_FILTER_RESET_TIME, 4, 121),
             (CONF_UPDATE_TIMEOUT, 29, 301),
         ):
             for value in wrong:
                 with pytest.raises(InvalidData):
                     await options.async_configure(form["flow_id"], {key: value})
         result = await options.async_configure(
-            form["flow_id"], {CONF_SCAN_INTERVAL: 30.0, CONF_CACHE_WRITE: 60.0}
+            form["flow_id"],
+            {
+                CONF_SCAN_INTERVAL: 30.0,
+                CONF_REPORT_TIMEOUT: 60.0,
+                CONF_FILTER_RESET_TIME: 50.0,
+            },
         )
         await hass.async_block_till_done()
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert entry.state is ConfigEntryState.LOADED
         assert entry.runtime_data.update_interval.total_seconds() == 30
-        assert entry.runtime_data.gateway.cache_write == 60
+        assert entry.runtime_data.gateway.report_timeout == 60
+        assert entry.runtime_data.gateway.filter_reset_time == 50
         assert registered(hass, entry) == before
 
         # The options survive a reconfigure
         await submit(hass, await open_form(hass, entry), NEW)
         assert entry.options == {
             CONF_SCAN_INTERVAL: 30,
-            CONF_CACHE_WRITE: 60,
+            CONF_REPORT_TIMEOUT: 60,
+            CONF_FILTER_RESET_TIME: 50,
             CONF_UPDATE_TIMEOUT: 30,
         }
         assert entry.runtime_data.update_interval.total_seconds() == 30
-        assert entry.runtime_data.gateway.cache_write == 60
+        assert entry.runtime_data.gateway.report_timeout == 60
+        assert entry.runtime_data.gateway.filter_reset_time == 50
 
     in_hass(run)
 

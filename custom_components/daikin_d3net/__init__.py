@@ -17,7 +17,8 @@ from homeassistant.helpers.device_registry import DeviceEntry
 
 from .const import (
     CONF_BAUDRATE,
-    CONF_CACHE_WRITE,
+    CONF_FILTER_RESET_TIME,
+    CONF_REPORT_TIMEOUT,
     CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
@@ -26,7 +27,7 @@ from .const import (
     PROTOCOL_TCP,
 )
 from .coordinator import D3netConfigEntry, D3netCoordinator
-from .d3net.gateway import CACHE_WRITE, D3netGateway
+from .d3net.gateway import FILTER_RESET_TIME, REPORT_TIMEOUT, D3netGateway
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +75,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: D3netConfigEntry) -> boo
         modbus = async_get_unit(
             hass, entry, modbus_params(entry.data), entry.data[CONF_SLAVE]
         )
-        gateway = D3netGateway(modbus, entry.options.get(CONF_CACHE_WRITE, CACHE_WRITE))
+        gateway = D3netGateway(
+            modbus,
+            entry.options.get(CONF_REPORT_TIMEOUT, REPORT_TIMEOUT),
+            entry.options.get(CONF_FILTER_RESET_TIME, FILTER_RESET_TIME),
+        )
         await gateway.async_setup()
     except (ModbusError, HomeAssistantError) as ex:
         raise ConfigEntryNotReady(str(ex)) from ex

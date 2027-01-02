@@ -34,15 +34,15 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds between modbus access
 THROTTLE_DELAY = 0.025
-# Seconds before we read from a unit after writing to it, unless the gateway is
-# given another value.
-# This is how long we don't care what manual changes are made on the panel and we'll overwrite them.
-# The fan can take longer than this to be reported, see FAN_REPORT.
-CACHE_WRITE = 35
-# Seconds allowed for a unit to report a fan command, before we believe what it
-# reports instead. The DTA116A51 appears to update the fan speed only about once
-# a minute. On a real unit it has taken from 11 seconds to nearly a minute.
-FAN_REPORT = 75
+# Seconds allowed for a unit to report a command, unless the gateway is given
+# another value. Until then polls keep what was commanded, and after that they
+# believe what the unit reports instead. The DTA116A51 appears to update the fan
+# speed only about once a minute, and on a real unit it has taken nearly that long.
+REPORT_TIMEOUT = 75
+# Seconds to leave a filter reset on for, unless the gateway is given another
+# value. The next poll after that ends it. Resets that worked on a real unit were
+# on for about 42 seconds, and shorter ones haven't been tested.
+FILTER_RESET_TIME = 30
 # Seconds before we reload error information, or try again after failing to
 CACHE_ERROR = 60
 # Seconds to wait for a connection, and for the response to each request.
@@ -86,18 +86,25 @@ def format_unit_id(index: int) -> str:
 class D3netGateway:
     """Daikin DIII-NET Interface Gateway."""
 
-    def __init__(self, modbus: ModbusUnit, cache_write: float = CACHE_WRITE) -> None:
+    def __init__(
+        self,
+        modbus: ModbusUnit,
+        report_timeout: float = REPORT_TIMEOUT,
+        filter_reset_time: float = FILTER_RESET_TIME,
+    ) -> None:
         """Initialise the D3net Gateway.
 
         modbus is the adapter, on a connection that other devices may share. It
         stays open between requests, and reconnects by itself when it is lost.
 
-        cache_write is how many seconds polls skip a unit for after a command.
-        If it is shorter than the unit takes to report the result, the next poll
-        undoes the command.
+        report_timeout is how many seconds a unit has to report a command. If it
+        takes longer, the next poll undoes the command.
+
+        filter_reset_time is how many seconds polls leave a filter reset on for.
         """
         self._modbus = modbus
-        self._cache_write = cache_write
+        self._report_timeout = report_timeout
+        self._filter_reset_time = filter_reset_time
         modbus.set_message_spacing(THROTTLE_DELAY)
         modbus.require_timeout(REQUEST_TIMEOUT)
         # Held for each request and its repeats
@@ -112,9 +119,14 @@ class D3netGateway:
         self._errors_failed: float | None = None
 
     @property
-    def cache_write(self) -> float:
-        """Seconds that polls skip a unit for after a command."""
-        return self._cache_write
+    def report_timeout(self) -> float:
+        """Seconds that a unit has to report a command."""
+        return self._report_timeout
+
+    @property
+    def filter_reset_time(self) -> float:
+        """Seconds that polls leave a filter reset on for."""
+        return self._filter_reset_time
 
     @property
     def units(self) -> list["D3netUnit"]:
@@ -361,14 +373,8 @@ class D3netGateway:
         _LOGGER.debug("Read %02i %s", index, decoded)
         return decoded
 
-    async def async_write(
-        self, holding: HoldingBase, index: int, timestamp: bool = True
-    ) -> None:
-        """Write holding registers, if they changed.
-
-        timestamp=False marks a write that only copies the unit's current
-        state into the holding registers (see D3netRegisters).
-        """
+    async def async_write(self, holding: HoldingBase, index: int) -> None:
+        """Write holding registers, if they changed."""
         if not holding.dirty:
             return
         _LOGGER.debug("Write %02i %s", index, holding)
@@ -382,7 +388,7 @@ class D3netGateway:
                 holding.address(index), holding.registers
             )
         )
-        holding.written(timestamp)
+        holding.written()
 
 
 class D3netRegisters[S: InputBase, H: HoldingBase]:
@@ -407,6 +413,9 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
         self._status = status
         self._properties = properties
         self._holding: H | None = None
+        # Properties with a command that the unit hasn't reported yet: when the last
+        # one was sent, and whether it replaced another that was still pending
+        self._pending: dict[str, tuple[float, bool]] = {}
         # Keeps polls and commands apart. A poll that started before a command
         # would otherwise replace its result with the state from before it.
         self._lock = asyncio.Lock()
@@ -432,28 +441,46 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
         return self._holding
 
     async def async_update(self) -> None:
-        """Load the status, unless a command was just sent."""
+        """Load the status, and copy it to the holding registers."""
         async with self._lock:
-            # The unit hasn't necessarily reported the result of a command yet.
-            # Copying its old state to the holding registers would undo it.
-            if self._holding and self._holding.writeWithin(self._gateway.cache_write):
-                _LOGGER.debug(
-                    "Read %02i skipped on read-after-write delay", self._index
-                )
-                return
             status = await self._gateway.async_read(type(self._status), self._index)
             self._keep_commands(status)
             self._status = status
             try:
                 if self._holding is None:
                     await self._async_read_holding()
-                await self._async_sync()
+                if not self._resetting_filter:
+                    await self._async_sync()
             except ModbusError as ex:
                 # Status was read fine. The next poll or command tries again.
                 _LOGGER.debug("Holding %02i sync failed: %s", self._index, ex)
 
+    @property
+    def _resetting_filter(self) -> bool:
+        """Whether a filter reset needs more time. A sync would end it."""
+        return False
+
     def _keep_commands(self, status: S) -> None:
-        """Put commands that the unit hasn't had time to report in a new status."""
+        """Put commands that the unit hasn't reported yet in a new status.
+
+        Copying the old values to the holding registers would undo them.
+
+        A command that replaced another is only checked when the time is up. After
+        off and then on, a unit that reports on could be in the state from before
+        both, and report off next.
+        """
+        for name, (sent, replaced) in list(self._pending.items()):
+            value = getattr(self._status, name)
+            age = time.perf_counter() - sent
+            expired = age >= self._gateway.report_timeout
+            if getattr(status, name) == value and (expired or not replaced):
+                _LOGGER.debug("Verified %02i %s in %.0fs", self._index, name, age)
+                del self._pending[name]
+            elif expired:
+                _LOGGER.warning("Timeout %02i %s verification", self._index, name)
+                del self._pending[name]
+            else:
+                setattr(status, name, value)
 
     async def async_set(self, **changes: Any) -> None:
         """Send a command to change properties, together.
@@ -469,24 +496,25 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
                 setattr(status, name, value)
             self._holding.sync(status, self._properties)
             await self._async_write()
-            self._commanded(status)
+            now = time.perf_counter()
+            for name in changes:
+                if getattr(status, name) != getattr(self._status, name):
+                    self._pending[name] = (now, name in self._pending)
             self._status = status
-
-    def _commanded(self, status: S) -> None:
-        """Note what a command that was just sent changes the status to."""
 
     async def _async_prepare(self) -> None:
         """Make sure that the holding registers match the status before a command."""
-        # Only reload them if they're older than cache_write, otherwise assume
+        # Only reload them if they're older than report_timeout, otherwise assume
         # we're authoritative. Also keep them just after a write, as they hold
         # the time the next write has to be spaced from.
         if self._holding is None or not (
-            self._holding.readWithin(self._gateway.cache_write)
-            or self._holding.writeWithin(self._gateway.cache_write)
+            self._holding.readWithin(self._gateway.report_timeout)
+            or self._holding.writtenWithin(self._gateway.report_timeout)
             or self._holding.writeDelay(WRITE_INTERVAL)
         ):
             await self._async_read_holding()
-            await self._async_sync()
+        # Polls don't do this during a filter reset
+        await self._async_sync()
 
     async def _async_read_holding(self) -> None:
         """Load the holding registers."""
@@ -495,19 +523,18 @@ class D3netRegisters[S: InputBase, H: HoldingBase]:
     async def _async_sync(self) -> None:
         """Copy the status into the holding registers, if they differ.
 
-        This is the unit's own state, so its status won't lag behind it. So it
-        doesn't start the read-after-write delay.
+        This also ends a filter reset.
         """
         self._holding.sync(self._status, self._properties)
-        await self._async_write(timestamp=False)
+        await self._async_write()
 
-    async def _async_write(self, timestamp: bool = True) -> None:
+    async def _async_write(self) -> None:
         """Write the holding registers if they changed, or forget them on failure.
 
         What the adapter has is then unknown, so they have to be read again.
         """
         try:
-            await self._gateway.async_write(self._holding, self._index, timestamp)
+            await self._gateway.async_write(self._holding, self._index)
         except BaseException:
             self._holding = None
             raise
@@ -576,8 +603,6 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         # The status bit when the errors were last read
         self._errors_normal_operation: bool | None = None
         self._extras: D3netUnitExtras | None = None
-        # Time of the last fan command, until the unit reports it
-        self._fan_changed: float | None = None
 
     @property
     def unit_id(self) -> str:
@@ -650,49 +675,27 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
         else:
             await super().async_set(**changes)
 
-    def _fan(self, status: UnitStatus) -> dict[str, Any]:
-        """The fan properties of a status that can be set."""
-        return {
-            name: getattr(status, name)
-            for name in self._properties
-            if name in UnitHolding.FAN_PROPERTIES
-        }
-
-    def _commanded(self, status: UnitStatus) -> None:
-        """Start the wait for the unit to report the fan, if the command changes it."""
-        if self._fan(status) != self._fan(self._status):
-            self._fan_changed = time.perf_counter()
-
-    def _keep_commands(self, status: UnitStatus) -> None:
-        """Keep the fan as it was set until the unit reports it, or for FAN_REPORT.
-
-        It can be reported later than everything else. Copying the old values to
-        the holding registers would undo the command.
-        """
-        if self._fan_changed is None:
-            return
-        fan = self._fan(self._status)
-        if (
-            self._fan(status) == fan
-            or time.perf_counter() - self._fan_changed >= FAN_REPORT
-        ):
-            self._fan_changed = None
-            return
-        _LOGGER.debug("%s hasn't reported the fan command yet", self.unit_id)
-        for name, value in fan.items():
-            if value is not None:
-                setattr(status, name, value)
+    @property
+    def _resetting_filter(self) -> bool:
+        """Whether a filter reset needs more time. A sync would end it."""
+        return (
+            self._holding is not None
+            and self._holding.filter_reset
+            and self._holding.writtenWithin(self._gateway.filter_reset_time)
+        )
 
     async def async_reset_filter(self) -> None:
         """Reset the filter sign.
 
-        The next sync of the holding registers turns the reset off again, in a
-        poll or a command. Otherwise the sign would never come back.
+        The next command, or a poll after filter_reset_time, turns it off again.
+        Otherwise the sign would never come back.
 
         Not in auto mode, as what the reset changes with it decides there whether
         the setpoint is for heating or cooling.
         """
         async with self._lock:
+            if self._resetting_filter:
+                return
             await self._async_prepare()
             if self._status.operating_mode is D3netOperationMode.AUTO:
                 raise FilterResetError("The unit is in Auto mode")

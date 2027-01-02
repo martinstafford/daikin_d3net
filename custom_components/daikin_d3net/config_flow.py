@@ -43,7 +43,8 @@ from . import modbus_params
 from .const import (
     BAUDRATES,
     CONF_BAUDRATE,
-    CONF_CACHE_WRITE,
+    CONF_FILTER_RESET_TIME,
+    CONF_REPORT_TIMEOUT,
     CONF_FRAMING,
     CONF_PROTOCOL,
     CONF_SLAVE,
@@ -56,17 +57,19 @@ from .const import (
     DEFAULT_UPDATE_TIMEOUT,
     DOMAIN,
     FRAMINGS,
-    MAX_CACHE_WRITE,
+    MAX_FILTER_RESET_TIME,
+    MAX_REPORT_TIMEOUT,
     MAX_UPDATE_INTERVAL,
     MAX_UPDATE_TIMEOUT,
-    MIN_CACHE_WRITE,
+    MIN_FILTER_RESET_TIME,
+    MIN_REPORT_TIMEOUT,
     MIN_UPDATE_INTERVAL,
     MIN_UPDATE_TIMEOUT,
     PROTOCOL_RTU_OVER_TCP,
     PROTOCOL_TCP,
 )
 from .d3net.encoding import SystemStatus
-from .d3net.gateway import CACHE_WRITE, D3netGateway
+from .d3net.gateway import FILTER_RESET_TIME, REPORT_TIMEOUT, D3netGateway
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -154,8 +157,11 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): _seconds(
             MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL
         ),
-        vol.Required(CONF_CACHE_WRITE, default=CACHE_WRITE): _seconds(
-            MIN_CACHE_WRITE, MAX_CACHE_WRITE
+        vol.Required(CONF_REPORT_TIMEOUT, default=REPORT_TIMEOUT): _seconds(
+            MIN_REPORT_TIMEOUT, MAX_REPORT_TIMEOUT
+        ),
+        vol.Required(CONF_FILTER_RESET_TIME, default=FILTER_RESET_TIME): _seconds(
+            MIN_FILTER_RESET_TIME, MAX_FILTER_RESET_TIME
         ),
         vol.Required(CONF_UPDATE_TIMEOUT, default=DEFAULT_UPDATE_TIMEOUT): _seconds(
             MIN_UPDATE_TIMEOUT, MAX_UPDATE_TIMEOUT

@@ -73,12 +73,14 @@
                 "title": "Options Daikin",
                 "data": {
                     "scan_interval": "Intervalle d'interrogation",
-                    "cache_write": "Délai après une commande",
+                    "report_timeout": "Délai maximal de confirmation d'une commande",
+                    "filter_reset_time": "Durée de la réinitialisation du filtre",
                     "update_timeout": "Durée maximale d'interrogation"
                 },
                 "data_description": {
                     "scan_interval": "Fréquence de lecture de l'état des unités. Un intervalle plus long réduit le trafic sur la passerelle, mais les changements effectués ailleurs mettent plus de temps à apparaître.",
-                    "cache_write": "Temps d'attente après la modification d'une unité avant de relire son état. Les changements effectués ailleurs pendant ce temps n'apparaissent pas et peuvent être écrasés. S'il est trop court, l'unité peut revenir à ses réglages précédents, car certains changements, comme la vitesse du ventilateur, mettent un certain temps à remonter jusqu'à la passerelle.",
+                    "report_timeout": "Temps dont dispose une unité pour signaler une modification. D'ici là, le nouveau réglage est affiché, et un changement du même réglage effectué ailleurs peut ne pas apparaître. S'il est trop court, l'unité peut revenir à ses réglages précédents, car certains changements, comme la vitesse du ventilateur, peuvent mettre environ une minute à remonter jusqu'à la passerelle.",
+                    "filter_reset_time": "Durée pendant laquelle la réinitialisation du filtre reste active. Augmentez-la si l'alerte du filtre persiste après une réinitialisation. Une autre commande envoyée à l'unité y met fin plus tôt.",
                     "update_timeout": "Temps que peut prendre la lecture de toutes les unités avant qu'elles soient affichées comme indisponibles. Augmentez-le s'il y a beaucoup d'unités ou si la passerelle est lente, et que le journal indique que l'interrogation a expiré."
                 }
             }

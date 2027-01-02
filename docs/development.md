@@ -57,7 +57,7 @@ Stop every other Home Assistant that uses the same gateway first, or disable the
 - **`d3net` is imported twice.** Tests without Home Assistant import `d3net.gateway`. The integration imports `custom_components.daikin_d3net.d3net.gateway`. They are separate modules, so a monkeypatch of one doesn't affect the other, and their classes aren't equal.
 - **Files that need Home Assistant** start with `pytest.importorskip("homeassistant")`, before importing it or `ha_helpers`.
 - **`WRITE_INTERVAL` is 0 in tests**, apart from the ones about it, which set their own.
-- **Polls skip a unit for `CACHE_WRITE` seconds after a command**, so a test that polls right after one sees nothing new.
+- **Polls keep a command until the unit reports it**, or for `REPORT_TIMEOUT` seconds. After one, set the unit's registers in `fake_client` to the result, or a poll keeps showing what was commanded.
 - **Linux refuses parity on a virtual serial port** the second time it is opened. macOS doesn't.
 - **Check that a new test can fail.** Undo the fix, and see it fail.
 

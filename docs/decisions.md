@@ -46,7 +46,9 @@ Choices that look like mistakes, or go against a Home Assistant guideline, but a
 
 **`CONNECTION_TEST_TIMEOUT` is short.** Polls wait while a form tests its settings, so it has to stay well below `MIN_UPDATE_TIMEOUT`, the lowest limit that a user can set for a poll.
 
-**Only three timings are options.** The polling interval, the delay after a command and the time limit of a poll depend on the installation. The others, such as `WRITE_INTERVAL` and the retries, are for how the adapter works, and a wrong value loses commands.
+**Only four timings are options.** The polling interval, the time limit for a command to show, the filter reset duration and the time limit of a poll depend on the installation. The others, such as `WRITE_INTERVAL` and the retries, are for how the adapter works, and a wrong value loses commands.
+
+**The time limit for a command isn't read from the old `cache_write` option.** That was how long polls skipped a unit for, with a default of 35 seconds, which saving the form stored. It is too short for the fan, so those entries get the new default.
 
 ## Settings
 
