@@ -1,0 +1,48 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "L'appareil est déjà configuré",
+            "reconfigure_successful": "La reconfiguration a réussi"
+        },
+        "error": {
+            "already_configured": "L'appareil est déjà configuré",
+            "cannot_connect": "Échec de connexion",
+            "unknown": "Erreur inattendue"
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "host": "Adresse de la passerelle Modbus",
+                    "name": "Préfixe des entités Modbus Daikin",
+                    "port": "Port de la passerelle Modbus",
+                    "d3net_slave": "ID d'esclave Modbus",
+                    "modbus_protocol": "Protocole Modbus"
+                },
+                "title": "Saisissez les informations de connexion de votre passerelle Modbus DIII-Net"
+            },
+            "reconfigure": {
+                "title": "Mettez à jour les informations de connexion de votre passerelle Modbus DIII-Net",
+                "description": "Le préfixe des entités ne peut pas être modifié.",
+                "data": {
+                    "host": "Adresse de la passerelle Modbus",
+                    "port": "Port de la passerelle Modbus",
+                    "d3net_slave": "ID d'esclave Modbus",
+                    "modbus_protocol": "Protocole Modbus"
+                }
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Options Daikin",
+                "data": {
+                    "scan_interval": "Intervalle d'interrogation"
+                },
+                "data_description": {
+                    "scan_interval": "Fréquence de lecture de l'état des unités. Un intervalle plus long réduit le trafic sur la passerelle, mais les changements effectués ailleurs mettent plus de temps à apparaître."
+                }
+            }
+        }
+    }
+}

@@ -2,37 +2,53 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Mapping
+from contextlib import nullcontext
 import logging
 from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
-from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryState,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PORT, CONF_SCAN_INTERVAL
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
 )
 
+from . import create_gateway
 from .const import (
+    CONNECTION_TEST_TIMEOUT,
     CONF_PROTOCOL,
     CONF_SLAVE,
     DEFAULT_NAME,
     DEFAULT_PORT,
     DEFAULT_SLAVE,
+    DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    MAX_UPDATE_INTERVAL,
+    MIN_UPDATE_INTERVAL,
     PROTOCOL_RTU_OVER_TCP,
     PROTOCOL_TCP,
 )
+from .d3net.encoding import SystemStatus
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
+CONNECTION_SCHEMA = vol.Schema(
     {
-        vol.Optional(CONF_NAME, default=DEFAULT_NAME): str,
         vol.Required(CONF_HOST): str,
         vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
         vol.Optional(CONF_SLAVE, default=DEFAULT_SLAVE): int,
@@ -48,13 +64,45 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
     }
 )
 
+STEP_USER_DATA_SCHEMA = vol.Schema(
+    {vol.Optional(CONF_NAME, default=DEFAULT_NAME): str}
+).extend(CONNECTION_SCHEMA.schema)
 
-@callback
-def daikin_d3net_hosts(hass: HomeAssistant):
-    """Return the hosts already configured."""
-    return set(
-        entry.data[CONF_HOST] for entry in hass.config_entries.async_entries(DOMAIN)
-    )
+OPTIONS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_SCAN_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): vol.All(
+            NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_UPDATE_INTERVAL,
+                    max=MAX_UPDATE_INTERVAL,
+                    step=1,
+                    unit_of_measurement="s",
+                    mode=NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Coerce(int),
+        ),
+    }
+)
+
+
+async def async_can_connect(config: Mapping[str, Any]) -> bool:
+    """Return True if a Daikin gateway answers on these connection settings."""
+    gateway = create_gateway(config)
+    try:
+        async with asyncio.timeout(CONNECTION_TEST_TIMEOUT):
+            await gateway.async_read(SystemStatus)
+    except TimeoutError:
+        _LOGGER.warning(
+            "Connection test timed out after %s seconds", CONNECTION_TEST_TIMEOUT
+        )
+        return False
+    except ConnectionError as ex:
+        _LOGGER.warning("Connection test failed: %s", ex)
+        return False
+    finally:
+        await gateway.async_disconnect()
+    return True
 
 
 class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -62,11 +110,32 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
-    def _host_in_configuration_exists(self, host) -> bool:
-        """Return True if host exists in configuration."""
-        if host in daikin_d3net_hosts(self.hass):
-            return True
-        return False
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> D3netOptionsFlow:
+        """Return the options flow."""
+        return D3netOptionsFlow()
+
+    async def _async_validate(
+        self, user_input: dict[str, Any], entry: ConfigEntry | None = None
+    ) -> dict[str, str]:
+        """Return the form errors for connection settings.
+
+        entry is the one being reconfigured, which may keep its own host.
+        """
+        if any(
+            other is not entry and other.data[CONF_HOST] == user_input[CONF_HOST]
+            for other in self.hass.config_entries.async_entries(DOMAIN)
+        ):
+            return {CONF_HOST: "already_configured"}
+        # Keep the entry's own polling off the gateway during the test
+        loaded = entry is not None and entry.state is ConfigEntryState.LOADED
+        async with (
+            entry.runtime_data.gateway.async_paused() if loaded else nullcontext()
+        ):
+            if not await async_can_connect(user_input):
+                return {"base": "cannot_connect"}
+        return {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -74,12 +143,9 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            host = user_input[CONF_HOST]
-            if self._host_in_configuration_exists(host):
-                errors[CONF_HOST] = "already_configured"
-            else:
+            errors = await self._async_validate(user_input)
+            if not errors:
                 await self.async_set_unique_id(user_input[CONF_HOST])
-                self._abort_if_unique_id_configured()
                 return self.async_create_entry(
                     title=user_input[CONF_NAME], data=user_input
                 )
@@ -88,10 +154,46 @@ class D3netConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the connection settings of an existing entry.
 
-class CannotConnect(HomeAssistantError):
-    """Error to indicate we cannot connect."""
+        The name isn't offered because the unique ids of the devices and
+        entities are built from it, so changing it would orphan them.
+        """
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            errors = await self._async_validate(user_input, entry)
+            if not errors:
+                # The unique id is the host, so it has to follow the host
+                return self.async_update_reload_and_abort(
+                    entry, unique_id=user_input[CONF_HOST], data_updates=user_input
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                CONNECTION_SCHEMA, user_input or entry.data
+            ),
+            errors=errors,
+        )
 
 
-class InvalidAuth(HomeAssistantError):
-    """Error to indicate there is invalid auth."""
+class D3netOptionsFlow(OptionsFlowWithReload):
+    """Change how the integration behaves. The entry reloads if anything changed."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Handle the options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                OPTIONS_SCHEMA, self.config_entry.options
+            ),
+        )

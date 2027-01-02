@@ -7,18 +7,42 @@
           "name": "Prefix for Daikin Modbus Entities",
           "host": "Modbus Gateway Address",
           "port": "Modbus Gateway Port",
-          "slave": "Modbus Slave ID",
+          "d3net_slave": "Modbus Slave ID",
+          "modbus_protocol": "Modbus Protocol"
+        }
+      },
+      "reconfigure": {
+        "title": "Update the connection details for your DIII-Net ModBus gateway",
+        "description": "The entity prefix can't be changed.",
+        "data": {
+          "host": "Modbus Gateway Address",
+          "port": "Modbus Gateway Port",
+          "d3net_slave": "Modbus Slave ID",
           "modbus_protocol": "Modbus Protocol"
         }
       }
     },
     "error": {
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
-      "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
       "unknown": "[%key:common::config_flow::error::unknown%]"
     },
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]"
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Daikin options",
+        "data": {
+          "scan_interval": "Polling interval"
+        },
+        "data_description": {
+          "scan_interval": "How often to read the state of the units. A longer interval means less traffic on the gateway, but changes made elsewhere take longer to show up."
+        }
+      }
     }
   }
 }

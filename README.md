@@ -22,7 +22,13 @@ OR
 
 Download the [latest release](https://github.com/martinstafford/daikin_d3net/releases) and place the content in the Home Assistant `config/custom_components/daikin_d3net` folder.
 
-After rebooting Home Assistant, this integration can be configured through the integration setup UI.
+After rebooting Home Assistant, this integration can be configured through the integration setup UI. The connection is tested before it is saved, so the gateway needs to be online.
+
+To change the gateway address, port, slave ID or protocol later, open the integration in Settings > Devices & services and choose Reconfigure from the entry's menu. The new settings are tested in the same way. The entity prefix can't be changed.
+
+How often the units are polled, every 10 seconds by default, can be changed with Configure on the same page.
+
+When reporting a problem, please attach the file from Download diagnostics in the entry's menu. It contains the settings and the registers of each unit, with the gateway address removed.
 
 ## Communication Specification
 
@@ -35,7 +41,7 @@ The code is in two layers:
 - `custom_components/daikin_d3net/d3net` talks to the Daikin adapter: registers, encoding, timing and retries. It doesn't depend on Home Assistant, so other Python programs can use it. Please keep Home Assistant imports out of it.
 - `custom_components/daikin_d3net` is the Home Assistant integration built on it: setup, configuration and entities.
 
-To run the tests, which don't need Home Assistant:
+To run the tests:
 
 ```
 pip install -r requirements_test.txt

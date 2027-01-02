@@ -1,0 +1,48 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "El dispositivo ya está configurado",
+            "reconfigure_successful": "La reconfiguración se realizó correctamente"
+        },
+        "error": {
+            "already_configured": "El dispositivo ya está configurado",
+            "cannot_connect": "No se pudo conectar",
+            "unknown": "Error inesperado"
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "host": "Dirección de la pasarela Modbus",
+                    "name": "Prefijo para las entidades Modbus de Daikin",
+                    "port": "Puerto de la pasarela Modbus",
+                    "d3net_slave": "ID de esclavo Modbus",
+                    "modbus_protocol": "Protocolo Modbus"
+                },
+                "title": "Introduce los datos de conexión de tu pasarela Modbus DIII-Net"
+            },
+            "reconfigure": {
+                "title": "Actualiza los datos de conexión de tu pasarela Modbus DIII-Net",
+                "description": "El prefijo de las entidades no se puede cambiar.",
+                "data": {
+                    "host": "Dirección de la pasarela Modbus",
+                    "port": "Puerto de la pasarela Modbus",
+                    "d3net_slave": "ID de esclavo Modbus",
+                    "modbus_protocol": "Protocolo Modbus"
+                }
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Opciones de Daikin",
+                "data": {
+                    "scan_interval": "Intervalo de consulta"
+                },
+                "data_description": {
+                    "scan_interval": "Con qué frecuencia se lee el estado de las unidades. Un intervalo más largo reduce el tráfico en la pasarela, pero los cambios hechos en otros lugares tardan más en aparecer."
+                }
+            }
+        }
+    }
+}

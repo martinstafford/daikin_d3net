@@ -1,7 +1,8 @@
 """Daikin DIII-NET Interface Gateway."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 import logging
 import time
 
@@ -157,6 +158,18 @@ class D3netGateway:
         """
         async with self._lock:
             self._discard_client()
+
+    @asynccontextmanager
+    async def async_paused(self) -> AsyncIterator[None]:
+        """Disconnect, and hold off all reads and writes until the block ends.
+
+        Some modbus gateways mix up the responses of clients that are connected
+        at the same time. This lets another client have the gateway to itself.
+        The next read or write reconnects.
+        """
+        async with self._lock:
+            self._discard_client()
+            yield
 
     async def async_setup(self):
         """Return a bool array of connected units."""
@@ -359,6 +372,11 @@ class D3netUnit:
     def status(self) -> UnitStatus:
         """Status object for the unit."""
         return self._status
+
+    @property
+    def holding(self) -> UnitHolding | None:
+        """Holding registers as last read or written, or None if not read yet."""
+        return self._holding
 
     @property
     def setpoint_limits(self) -> tuple[int, int]:

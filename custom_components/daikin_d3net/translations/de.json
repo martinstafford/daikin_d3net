@@ -1,11 +1,12 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Das Gerät ist bereits eingerichtet"
+            "already_configured": "Das Gerät ist bereits eingerichtet",
+            "reconfigure_successful": "Die Neukonfiguration war erfolgreich"
         },
         "error": {
+            "already_configured": "Das Gerät ist bereits eingerichtet",
             "cannot_connect": "Verbindung fehlgeschlagen",
-            "invalid_auth": "Ungültige Zugangsdaten",
             "unknown": "Unerwarteter Fehler"
         },
         "step": {
@@ -14,10 +15,33 @@
                     "host": "Adresse des Modbus-Gateways",
                     "name": "Präfix für Daikin-Modbus-Entitäten",
                     "port": "Port des Modbus-Gateways",
-                    "slave": "Modbus-Slave-ID",
+                    "d3net_slave": "Modbus-Slave-ID",
                     "modbus_protocol": "Modbus-Protokoll"
                 },
                 "title": "Gib die Verbindungsdaten deines DIII-Net-Modbus-Gateways ein"
+            },
+            "reconfigure": {
+                "title": "Aktualisiere die Verbindungsdaten deines DIII-Net-Modbus-Gateways",
+                "description": "Das Präfix der Entitäten kann nicht geändert werden.",
+                "data": {
+                    "host": "Adresse des Modbus-Gateways",
+                    "port": "Port des Modbus-Gateways",
+                    "d3net_slave": "Modbus-Slave-ID",
+                    "modbus_protocol": "Modbus-Protokoll"
+                }
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Daikin-Optionen",
+                "data": {
+                    "scan_interval": "Abfrageintervall"
+                },
+                "data_description": {
+                    "scan_interval": "Wie oft der Zustand der Geräte gelesen wird. Ein längeres Intervall entlastet das Gateway, aber anderswo vorgenommene Änderungen werden später angezeigt."
+                }
             }
         }
     }

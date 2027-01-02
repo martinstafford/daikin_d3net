@@ -1,0 +1,48 @@
+{
+    "config": {
+        "abort": {
+            "already_configured": "裝置已設定完成",
+            "reconfigure_successful": "重新設定成功"
+        },
+        "error": {
+            "already_configured": "裝置已設定完成",
+            "cannot_connect": "連線失敗",
+            "unknown": "未預期錯誤"
+        },
+        "step": {
+            "user": {
+                "data": {
+                    "host": "Modbus 閘道器位址",
+                    "name": "大金 Modbus 實體前綴",
+                    "port": "Modbus 閘道器連接埠",
+                    "d3net_slave": "Modbus 從站 ID",
+                    "modbus_protocol": "Modbus 通訊協定"
+                },
+                "title": "輸入 DIII-Net Modbus 閘道器的連線資訊"
+            },
+            "reconfigure": {
+                "title": "更新 DIII-Net Modbus 閘道器的連線資訊",
+                "description": "實體前綴無法變更。",
+                "data": {
+                    "host": "Modbus 閘道器位址",
+                    "port": "Modbus 閘道器連接埠",
+                    "d3net_slave": "Modbus 從站 ID",
+                    "modbus_protocol": "Modbus 通訊協定"
+                }
+            }
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "大金選項",
+                "data": {
+                    "scan_interval": "輪詢間隔"
+                },
+                "data_description": {
+                    "scan_interval": "讀取設備狀態的頻率。間隔越長，閘道器的通訊量越少，但在其他地方所做的變更需要更長時間才會顯示。"
+                }
+            }
+        }
+    }
+}
