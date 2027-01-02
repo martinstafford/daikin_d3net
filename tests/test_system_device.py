@@ -69,6 +69,7 @@ def test_all_well(with_entry, units):
     assert {key: state.state for key, state in found.items()} == {
         "units_calling": "3",
         "demand": "on",
+        "filter_warning": "off",
         "problem": "off",
         "adapter_ready": "on",
         "other_controller": "off",
@@ -177,3 +178,26 @@ def test_problem_groups_only_the_affected_units(with_entry, units):
         "on",
         "off",
     ]
+
+
+def test_filter_warning_groups_only_the_units_with_one(with_entry, units):
+    dirty = [CALLING[0], CALLING[1] | 1 << 4, *CALLING[2:]]
+    clean, two, one, cleaned = _run(
+        with_entry,
+        lambda: (units.set_input(2000, dirty), units.set_input(2006, dirty)),
+        # Out of contact, so its last warning doesn't count
+        lambda: units.set_input(5, [0b010]),
+        lambda: units.set_input(2000, CALLING),
+    )
+    found = [f["filter_warning"] for f in (clean, two, one, cleaned)]
+    assert [state.state for state in found] == ["off", "on", "on", "off"]
+    members = [f"binary_sensor.daikin_1_0{index}_filter_warning" for index in (0, 1)]
+    assert [state.attributes["group_entities"] for state in found] == [
+        [],
+        members,
+        members[:1],
+        [],
+    ]
+    assert found[0].entity_id == "binary_sensor.daikin_system_filter_warning"
+    assert found[0].name == "Daikin System Filter Warning"
+    assert found[0].attributes["icon"] == "mdi:air-filter"
