@@ -648,13 +648,15 @@ class D3netUnit(D3netRegisters[UnitStatus, UnitHolding]):
             await super().async_set(**changes)
 
     async def async_reset_filter(self) -> None:
-        """Reset the filter sign."""
+        """Reset the filter sign.
+
+        The next sync of the holding registers turns the reset off again, in a
+        poll or a command. Otherwise the sign would never come back.
+        """
         async with self._lock:
             await self._async_prepare()
-            # It has to be turned off again, or the sign never comes back
-            for state in (True, False):
-                self._holding.filter_reset = state
-                await self._async_write()
+            self._holding.filter_reset = True
+            await self._async_write()
 
     async def async_update_errors(self) -> None:
         """Load unit errors, if they are old or the unit's status suggests a change.

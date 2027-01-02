@@ -172,11 +172,29 @@ def test_command_during_a_poll_keeps_its_result(shared_gateway):
     assert fake_client.holding[2000] & 1
 
 
-def test_an_interrupted_filter_reset_is_ended(fake_client):
+@pytest.mark.parametrize("ended_by", ["poll", "command", "restart"])
+def test_filter_reset_is_ended_by_the_next_sync(fake_client, ended_by):
     """The filter sign never comes back while the reset is left on."""
     unit = _unit(fake_client, STATUS_ON, HOLDING_ON)
-    fake_client.holding[2001] |= 0xF0
+
+    def resets():
+        return [UnitHolding(values).filter_reset for _, _, values in fake_client.writes]
+
     asyncio.run(unit.async_update())
-    assert not UnitHolding(
-        [fake_client.holding[2000 + i] for i in range(3)]
-    ).filter_reset
+    fake_client.writes.clear()
+    asyncio.run(unit.async_reset_filter())
+    # Polls wait for a while after any command
+    asyncio.run(unit.async_update())
+    assert resets() == [True]
+
+    if ended_by == "command":
+        asyncio.run(unit.async_set(power=False))
+    else:
+        if ended_by == "poll":
+            unit.holding._timeWrite -= CACHE_WRITE + 1
+        else:
+            unit = D3netUnit(
+                D3netGateway(fake_client), 0, unit.capabilities, unit.status
+            )
+        asyncio.run(unit.async_update())
+    assert resets() == [True, False]

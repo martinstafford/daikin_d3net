@@ -139,26 +139,3 @@ def test_command_right_after_a_poll_sync_is_spaced(fake_client):
     powers = [UnitHolding(values).power for _, _, values in fake_client.writes]
     assert powers == [False, True]
     assert _gaps(fake_client.writes)[0] >= INTERVAL - SLACK
-
-
-def test_filter_reset_writes_are_spaced(fake_client):
-    # Holding already matches status, so prepare has nothing to sync.
-    fake_client.set_input(2000, regs(STATUS_OFF))
-    fake_client.set_holding(2000, _holding(False).registers)  # power off
-    gateway = D3netGateway(fake_client)
-    unit = D3netUnit(
-        gateway, 0, UnitCapability(list(CAPABILITY)), UnitStatus(regs(STATUS_OFF))
-    )
-
-    async def reset_filter():
-        await unit.async_reset_filter()
-
-    asyncio.run(reset_filter())
-    assert len(fake_client.writes) == 2
-    assert [
-        UnitHolding(values).filter_reset for _, _, values in fake_client.writes
-    ] == [
-        True,
-        False,
-    ]
-    assert _gaps(fake_client.writes)[0] >= INTERVAL - SLACK
